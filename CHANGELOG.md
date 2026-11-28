@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: production's Key Vault settings come from the server's env file only
+
+- The image no longer carries `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
+  `SELKO_KEYVAULT_URL` or `SELKO_KEYVAULT_HOSTS_URL`: the Dockerfile's build
+  arguments and CI's `PROD_*` repository variables are gone; the server's env
+  file sets them (#10)
+- `scripts/image-check.sh` checks that the image carries no Key Vault settings
+  and resolves the `gce` credential and both vaults from runtime values; it
+  replaces CI's separate step, which needed the repository variables
+
 ### Change: LLM eval outputs are no longer committed
 
 **Decision (owner, 2026-11-28):** delete the evals' committed outputs.

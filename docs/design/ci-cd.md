@@ -27,7 +27,7 @@ pushes to `main`, on a weekly schedule and on dispatch.
 | `backend` | The whole backend suite with pytest over SQLite (no database service) |
 | `frontend-unit` | Web unit tests with coverage |
 | `frontend-build` | The production build and `svelte-check` |
-| `image` | Builds the image (with production's Key Vault settings from repository variables) and runs `scripts/image-lane.sh` on it, then checks inside the image that the `gce` credential and both vaults resolve; on a push to `main` whose diff touches the image's inputs, pushes `ghcr.io/tonimelisma/selko:<sha>` (unsigned) |
+| `image` | Builds the image and runs `scripts/image-lane.sh` on it (which also checks that the image carries no Key Vault settings and resolves them from the runtime environment); on a push to `main` whose diff touches the image's inputs, pushes `ghcr.io/tonimelisma/selko:<sha>` (unsigned) |
 | `process` | `script/process-check` (requirements, `Validates:` tags, doc links) and `script/pr-check` (the PR description) |
 | `CI gate` | Needs every other job and always reports; the one required check |
 
@@ -73,10 +73,14 @@ more; `docs/deploy-log/` is the history from before the health job existed.
 
 ## Image settings
 
-Until the server's env file provides them, the production image carries the four non-secret
-Key Vault settings (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `SELKO_KEYVAULT_URL`,
-`SELKO_KEYVAULT_HOSTS_URL`) from build arguments, set as repository Actions variables. A
-variable already set in the environment always wins.
+The image carries no deployment settings: the server's env file provides them at runtime,
+including the Key Vault settings (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `SELKO_KEYVAULT_URL`,
+`SELKO_KEYVAULT_HOSTS_URL`, `SELKO_KEYVAULT_AUTH=gce`). One owner per fact: the values live in
+the server repository, never in this one or in CI. `scripts/image-check.sh` proves both halves
+without contacting Azure (`--network none`, stand-in values): with only
+`SELKO_KEYVAULT_AUTH=gce` the image resolves no credential and no vault, and with the four
+settings passed by `-e` it resolves the `gce` credential and both vaults. The only build
+argument is `GIT_COMMIT_SHA` (plus `BASE_REGISTRY` for the base images).
 
 ## Migrations
 
