@@ -45,6 +45,15 @@ test-results/
 !.verify/ledger/
 !.verify/ledger/*.jsonl
 
+# LLM eval outputs. The cache, manifests and reports are per machine: they
+# came from runs on the developer's own fixtures and are never committed.
+# The directories themselves stay, empty, so docs can point at them.
+backend/tests/eval/results/*
+!backend/tests/eval/results/.gitkeep
+backend/tests/eval/reports/*
+!backend/tests/eval/reports/.gitkeep
+backend/tests/eval/REPORT.md
+
 # MCP tool artifacts
 .playwright-mcp/
 

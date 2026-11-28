@@ -233,9 +233,9 @@ uv run python -m backend.tests.eval.run_eval --report-md backend/tests/eval/repo
 
 Naming convention: `{date}-{description}.md`, for example `YYYY-MM-DD-prompt-v2-no-hallucination.md`.
 
-This creates a historical record. Compare reports manually by diffing pass rates and failure lists.
+This creates a local historical record. Compare reports manually by diffing pass rates and failure lists.
 
-Reports are saved in `backend/tests/eval/reports/`. Raw results are in `backend/tests/eval/results/` — both are tracked in git for regression analysis.
+Reports are saved in `backend/tests/eval/reports/`. Raw results are in `backend/tests/eval/results/`. Both are gitignored and stay on the machine that ran the evals; keep a report you want to compare against later outside the repository.
 
 ---
 

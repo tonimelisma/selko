@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: LLM eval outputs are no longer committed
+
+**Decision (owner, 2026-11-28):** delete the evals' committed outputs.
+
+- `backend/tests/eval/results/` (inference and score cache, manifests),
+  `backend/tests/eval/reports/` and `backend/tests/eval/REPORT.md` removed from
+  the repository and its history, and gitignored: they came from runs on the
+  developer's own fixtures and stay on the machine that ran the evals
+- `run_eval --clear-cache` no longer fails when there is no cache yet; the eval
+  README and `docs/design/evals.md` describe the local-only cache
+
 ### Change: CLI and MCP connector removed; mobile-only backend routes removed
 
 **Decision (owner, 2026-11-25):** the web app is Selko's only surface.

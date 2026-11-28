@@ -2569,6 +2569,9 @@ def rate_fixture(fixture_name: str) -> None:
 def clear_cache() -> None:
     """Clear all cached results (both legacy and new structure)."""
     import shutil
+    if not RESULTS_DIR.exists():
+        print("No results directory found.")
+        return
     count = 0
     # Legacy flat files
     for result_file in RESULTS_DIR.glob("*.json"):
@@ -2797,7 +2800,7 @@ Examples:
     uv run python -m backend.tests.eval.run_eval --all --all-operations --dry-run
 
   Generate markdown report:
-    uv run python -m backend.tests.eval.run_eval --report-md backend/tests/eval/REPORT.md
+    uv run python -m backend.tests.eval.run_eval --report-md backend/tests/eval/reports/out.md
 
   Run compare only:
     uv run python -m backend.tests.eval.run_eval --compare

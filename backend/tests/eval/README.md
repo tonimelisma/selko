@@ -28,7 +28,7 @@ eval/
 │   ├── compare/             # Compare (dedup) fixtures
 │   ├── attachments/         # Text/image attachment fixtures
 │   └── threads/             # Multi-email thread scenarios (4)
-├── results/                 # Cached evaluation results (tracked in git)
+├── results/                 # Cached evaluation results (local, gitignored)
 │   ├── inference/           # Content-addressed model inference artifacts
 │   ├── scores/              # Deterministic score artifacts
 │   ├── manifests/           # Per-run HIT/MISS manifests
@@ -97,7 +97,7 @@ uv run python -m backend.tests.eval.run_eval --threads
 uv run python -m backend.tests.eval.run_eval --all --all-operations --dry-run
 
 # Generate markdown report from cached results
-uv run python -m backend.tests.eval.run_eval --report-md backend/tests/eval/REPORT.md
+uv run python -m backend.tests.eval.run_eval --report-md backend/tests/eval/reports/out.md
 ```
 
 ### Using Cached Results
@@ -130,10 +130,8 @@ missing identity metadata are retained rather than guessed at.
 
 Retention is a merge prerequisite, not an occasional cleanup: run the dry run
 before changing prompt contracts and apply it after reviewing the candidate
-list. The repository pre-commit hook rejects more than 14,000 tracked files
-under `results/`; this ceiling is intentionally above the current retained
-baseline because inference and score caches remain content-addressed and
-tracked until they can move out of Git.
+list. `results/` and `reports/` are gitignored: the cache lives on the
+machine that ran the evals and is never committed.
 
 ### Viewing Results
 

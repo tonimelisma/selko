@@ -73,4 +73,4 @@ One doc per module; each starts with `GOVERNS:` naming the paths it describes.
 
 - [deploy-log/](deploy-log/): observations of past deploys, kept as history; no new entries are written (the release `health` job replaced them).
 - [screenshots/](screenshots/): current web screenshots.
-- LLM eval reports: `backend/tests/eval/reports/`.
+- LLM eval reports: written locally to `backend/tests/eval/reports/` (gitignored).
