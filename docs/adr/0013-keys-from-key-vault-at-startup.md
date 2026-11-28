@@ -42,9 +42,10 @@ identity and `SELKO_KEYVAULT_AUTH=off` disables the fetch (the test suite sets i
 
 ## Consequences
 
-Until the server's env file provides them, the production image carries the four non-secret
-values from build arguments. Specific vault names, tenants and app registrations live in the
-maintainer's secrets and server repositories, not here.
+Production's env file on the server sets the vault URLs, the Entra app and
+`SELKO_KEYVAULT_AUTH=gce`; the image carries none of them (`scripts/image-check.sh` asserts it).
+Specific vault names, tenants and app registrations live in the maintainer's secrets and server
+repositories, not here.
 
 ## Confirmation
 

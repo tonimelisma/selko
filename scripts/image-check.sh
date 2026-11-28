@@ -3,7 +3,9 @@
 #
 # Runs IMAGE the way the server runs it -- read-only root, no capabilities,
 # no new privileges, a 400 MB memory limit, /data as the only volume, settings
-# from an env file -- and checks, against the running container:
+# from an env file -- and checks that the image carries no Key Vault settings of
+# its own but resolves them from the runtime environment; then, against the
+# running container:
 #   /health answers ok; the web shell is served; the process is not root and
 #   cannot write outside /data; sign-up and sign-in work (refresh cookie
 #   included); a demo event can be reviewed; the accept reaches a live stream;
@@ -73,6 +75,30 @@ sign_in() { # sign_in EMAIL PASSWORD -> prints the access token, keeps the cooki
   curl -fsS -c "$WORK/cookies" -b "$WORK/cookies" -H "Origin: $BASE" -H 'Content-Type: application/json' \
     -d "{\"grant_type\":\"password\",\"email\":\"$1\",\"password\":\"$2\"}" "$BASE/auth/token" | json 'd["access_token"]'
 }
+
+# --- 0. Key Vault settings come from the runtime environment -------------------
+# The server's env file sets AZURE_TENANT_ID, AZURE_CLIENT_ID, SELKO_KEYVAULT_URL,
+# SELKO_KEYVAULT_HOSTS_URL and SELKO_KEYVAULT_AUTH=gce (selko.keyvault). The image
+# carries none of them, and resolves the gce credential and both vaults when they
+# are given at runtime. Stand-in values, no network: nothing contacts Azure.
+keyvault_probe() { # keyvault_probe [-e NAME=VALUE ...] -> "credential=<label> vaults=<settings>"
+  docker run --rm --read-only --network none -e SELKO_KEYVAULT_AUTH=gce "$@" "$IMAGE" python -c '
+import os
+from selko import keyvault
+credential, label = keyvault.make_credential(os.environ.get)
+scopes = sorted(keyvault.vault_urls(os.environ.get))
+print("credential=" + label, "vaults=" + ",".join(keyvault.VAULT_URL_SETTINGS[s] for s in scopes))'
+}
+baked="$(keyvault_probe)" || fail "the Key Vault probe did not run"
+[[ "$baked" == "credential=unconfigured vaults=" ]] \
+  || fail "the image carries Key Vault settings of its own ($baked); they belong in the server's env file"
+runtime="$(keyvault_probe -e AZURE_TENANT_ID=00000000-0000-0000-0000-000000000001 \
+  -e AZURE_CLIENT_ID=00000000-0000-0000-0000-000000000002 \
+  -e SELKO_KEYVAULT_URL=https://example-llm.vault.azure.net \
+  -e SELKO_KEYVAULT_HOSTS_URL=https://example-hosts.vault.azure.net)" || fail "the Key Vault probe did not run"
+[[ "$runtime" == "credential=gce vaults=SELKO_KEYVAULT_URL,SELKO_KEYVAULT_HOSTS_URL" ]] \
+  || fail "runtime Key Vault settings do not resolve: $runtime"
+pass "Key Vault settings: none baked in; from the runtime env, $runtime"
 
 # --- 1. a fresh database ------------------------------------------------------
 

@@ -209,9 +209,9 @@ LLM provider keys and the Google and Microsoft OAuth clients come from Azure Key
 `MELISMA_SECRETS_CLIENT_SECRET` is still accepted as the secret), `SELKO_KEYVAULT_URL` (LLM provider
 keys), `SELKO_KEYVAULT_HOSTS_URL` (OAuth clients), `SELKO_KEYVAULT_AUTH=off|gce`. A variable already
 set always wins; a key that cannot be read is absent, so what needs it fails rather than passes.
-Until the server's env file provides them, the production image carries the four non-secret values
-from build arguments (repository Actions variables). The specific vaults, tenant and app
-registrations live in the maintainer's secrets and server repositories; values are never handled
+Production's env file on the server sets all of them but the client secret (with
+`SELKO_KEYVAULT_AUTH=gce`); the image carries none, which the image check asserts. The specific
+vaults, tenant and app registrations live in the maintainer's secrets and server repositories; values are never handled
 here. A key set by hand in a cloud environment goes in `SELKO_ANTHROPIC_API_KEY`, because Claude
 Code removes `ANTHROPIC_API_KEY` from the shells it starts.
 
@@ -289,8 +289,9 @@ of merged PRs. That information belongs in the PR and its comments.
   a weekly schedule and dispatch. Jobs: `changes` (path filters; scheduled and dispatched runs run
   everything), `backend` (pytest over SQLite), `frontend-unit` (unit tests with coverage),
   `frontend-build` (build, `svelte-check`), `image` (builds the image and runs
-  `scripts/image-lane.sh`, then checks the image resolves its Key Vault settings; on a push to main
-  whose diff touches the image's inputs it pushes `ghcr.io/tonimelisma/selko:<sha>` unsigned),
+  `scripts/image-lane.sh`, which also checks the image takes its Key Vault settings from the runtime
+  environment only; on a push to main whose diff touches the image's inputs it pushes
+  `ghcr.io/tonimelisma/selko:<sha>` unsigned),
   `process` (`script/process-check`, `script/pr-check`), and `CI gate` (needs all, the one required
   check, always reports).
 - Release, workflow `Image` (`.github/workflows/image.yml`): runs on `workflow_run` of CI completing

@@ -64,7 +64,8 @@ or nothing proves the API sends it.
 ```
 
 `scripts/image-check.sh` runs the image with a read-only root, no capabilities,
-a 400 MB limit and `/data` as the only volume, and checks `/health`, the
+a 400 MB limit and `/data` as the only volume, and checks that the image carries
+no Key Vault settings of its own but resolves them from the runtime env, `/health`, the
 production health invariants, sign-up/sign-in/refresh, review with a live
 update, attachment download, and the database imported from the Postgres
 fixture (`backend/tests/fixtures/imported_from_postgres.sql`).
