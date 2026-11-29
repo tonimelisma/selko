@@ -86,6 +86,13 @@ change.
   on the tables the migration created or rebuilt and those that reference one (`_foreign_key_scope`);
   every other write was checked as it ran. A whole-database check read every row of every table:
   minutes at 20 random reads a second, before the process could serve.
+- A migration that only creates non-unique indexes is `additive` (`is_additive`, recorded in
+  `schema_migrations.additive`). A build that finds applied migrations it does not know starts
+  anyway when all of them are additive, with a warning; any other unknown migration refuses the
+  start. An index changes no query's meaning, and the server rolls back a release that does not
+  answer `/health` within 180 s, and a previous image that refuses the migrated database leaves
+  nothing that can start. After the release of migration 0005 on 2026-11-29, whose migrating start
+  measured 235 s on a production-shaped copy, production was down about an hour (#27).
 - `backup_copy` takes the copy: a full `wal_checkpoint(TRUNCATE)` folds the WAL into the file, a
   read transaction held during the copy keeps any later checkpoint out of it, and the file is read
   in 8 MiB chunks paced to SELKO_BACKUP_MAX_MIB_PER_SECOND (16), each written chunk synced and

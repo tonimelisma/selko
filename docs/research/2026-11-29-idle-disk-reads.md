@@ -127,3 +127,18 @@ kinder than a neighbour that holds the disk for minutes.
 
 Most of a cold start is the interpreter importing 932 modules (`startup_phases imports_s=96.5` of
 104.7 s). Fewer imports at startup is #25.
+
+## In production
+
+The release (c1510b8, 18:52 UTC) did not answer `/health` within the health job's 15 minutes, and
+`https://api.selkoapp.com/health` answered 502 until a process started at 19:53:58 UTC (#27).
+Since then it serves this build:
+- every health invariant holds;
+- `/health` takes 0.5–1.0 s from outside, and `/health/live` 0.27 s;
+- the release's health job, re-run, passed.
+
+The server's logs for the hour in between were not read from this repository's sessions, so
+which step held the start is not established. The measured 235 s migrating start, against a 180 s
+window, makes the migration the leading suspect. Index-only migrations no longer stop a
+rollback (SEL-808).
+

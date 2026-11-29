@@ -92,8 +92,8 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   write is checked as it runs), then Selko shall roll that migration back whole, leave the
   recorded version unchanged and delete no backup. [verified]
 - **SEL-627** If an applied migration's file content has changed, or the database records a
-  migration this build does not have, then Selko shall refuse to migrate with MigrationError.
-  [verified]
+  migration this build does not have that is not marked additive (SEL-808), then Selko shall
+  refuse to migrate with MigrationError. [verified]
 - **SEL-628** Selko shall number its shipped migrations from 0001 upward without gaps. [verified]
 - **SEL-629** Selko shall apply every shipped migration to the database imported from the old
   Postgres fixture (`backend/tests/fixtures/imported_from_postgres.sql`), leaving
@@ -347,3 +347,7 @@ The 600 range is full; operations continues here.
 - **SEL-807** Selko shall open every database connection with no memory-mapped I/O and the
   measured page caches (writer 16 MB, each of four readers 2 MB), and shall run no VACUUM,
   ANALYZE or integrity check outside a migration's own SQL. [verified]
+- **SEL-808** When Selko applies a migration, it shall record in `schema_migrations.additive`
+  whether every statement creates a non-unique index, and if the database records migrations this
+  build does not have that are all additive, then Selko shall log a warning and start; a ledger
+  without the column gains it, with the migrations the build knows filled in. [verified]
