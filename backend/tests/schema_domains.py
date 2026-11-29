@@ -47,6 +47,7 @@ EXPECTED_CHECK_DOMAINS: dict[tuple[str, str], set[str]] = {
     ("event_change_proposals", "status"): {"pending", "applied", "rejected", "superseded", "closed_legacy"},
     ("event_identity_hints", "kind"): {"ical_uid", "provider_thread", "join_url", "management_url"},
     ("event_identity_hints", "strength"): {"authoritative", "supporting"},
+    ("event_repair_audit", "action"): {"merge_duplicate_group", "merge_source", "cancel_event", "resolve_proposal"},
     ("events", "review_status"): {"pending_review", "active", "rejected", "cancelled"},
     ("events", "importance"): {"action_required", "fyi"},
     ("graph_api_failures", "graph_surface"): {"outlook_mail", "outlook_calendar", "onedrive"},
