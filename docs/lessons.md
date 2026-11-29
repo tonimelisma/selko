@@ -25,9 +25,11 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
   `record_response_outcome` (SEL-666); trust only a test that reads the header.
 - **Call sites are part of the increment.** Code behind a flag or injected dependency shipped three
   times with no caller and a green suite; `test_reachability.py` now fails on unreachable modules.
-- **A schema object and the code that fills it land together.** `action_history` and
-  `event_repair_audit` sat in the schema with no writer until 0003 and 0004 dropped them; a drop
-  refuses rows rather than destroy them.
+- **A schema object and the code that fills it land together.** `action_history` sat with no
+  writer until 0003 dropped it. `event_repair_audit` is still in the schema: the release carrying
+  its guarded drop (0004) never became healthy in production, and the only production-only input
+  to that release was the table's data (#22). Know a table's production row count before a drop
+  ships.
 - **A dry run cannot catch a write-path defect.** A backfill's dry run was green and its first real
   insert failed on a column it never fetched. Rehearse writes against a copy.
 - **Never swallow a data-access failure at debug level.** A broken select hidden that way meant no

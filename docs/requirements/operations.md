@@ -97,8 +97,6 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   read its events. [verified]
 - **SEL-694** Selko shall keep no `action_history` table, and if the table holds a row when the
   migration that drops it runs, then Selko shall fail that migration and keep the row. [verified]
-- **SEL-696** Selko shall keep no `event_repair_audit` table, and if the table holds a row when the
-  migration that drops it runs, then Selko shall fail that migration and keep the row. [verified]
 
 ## Startup
 

@@ -338,6 +338,13 @@ identifiers and component content are not stored.
 
 **Unique Constraint:** `(email_id, component_index)`.
 
+### `event_repair_audit`
+
+Service-only, append-only audit rows for the reviewed duplicate/cancellation
+repair tool. It stores UUIDs, action, reason, actor, and content-free
+pre-change hashes/counts; it does not store email or event content.
+
+
 ### `sender_rules`
 
 Per-user rules for handling emails from specific senders or domains.
