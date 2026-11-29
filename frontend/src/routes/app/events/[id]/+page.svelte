@@ -5,6 +5,7 @@
 	import { _ } from 'svelte-i18n';
 	import { getEvent, updateEvent, updateEventStatus, isNewReviewEvent } from '#lib/services/events.js';
 	import { undoHistoryEvent } from '#lib/api/backend.js';
+	import { isDecidedElsewhere } from '#lib/errors.js';
 	import { getEmail } from '#lib/services/emails.js';
 	import { fetchAttachments, downloadAttachment, isDownloadable } from '#lib/services/attachments.js';
 	import { fetchIntegrations } from '#lib/services/integrations.js';
@@ -88,7 +89,7 @@ import StatusBadge from '#lib/components/StatusBadge.svelte';
 		undoingReject = true;
 		const { error: undoError } = await undoHistoryEvent(toRestore.id);
 		undoingReject = false;
-		if (undoError) {
+		if (undoError && !isDecidedElsewhere(undoError)) {
 			error = undoError.message;
 			return;
 		}

@@ -21,6 +21,11 @@ The live list of routes and models is the app's OpenAPI schema
 - **Errors:** auth routes answer `{"detail": {"code", "message"}}`; data routes
   answer `{"detail": "<message>"}`; validation errors are FastAPI's 422 list.
   `parseApiError` in `frontend/src/lib/api/http.js` reads all three.
+  Data-layer errors a client can act on are answered by `app.py` as
+  `{"error": <code>, "detail": <message>}`: 409 `PROPOSAL_NOT_PENDING` or
+  `STALE_PROPOSAL` (a review decision already made elsewhere: the web app
+  refreshes, with no error, `isDecidedElsewhere` in `frontend/src/lib/errors.js`),
+  404 `NOT_FOUND`, and 503 `DATABASE_BUSY` with `Retry-After: 1`.
 - **Rate limits:** 60/minute per user by default; `/auth/token` 30/minute per
   address, of which password sign-ins 10/minute (`SELKO_TOKEN_REQUESTS_PER_MINUTE`,
   `SELKO_SIGNIN_ATTEMPTS_PER_MINUTE`).

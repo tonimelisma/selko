@@ -20,6 +20,7 @@ from selko.api.deps import (
 )
 from selko.api.schemas.common import ErrorCode, error_detail
 from selko.db import calendar_work as db_calendar_work
+from selko.db import errors as db_errors
 from selko.db import events as db_events
 from selko.db import proposals as db_proposals
 from selko.db.connection import Database
@@ -150,10 +151,9 @@ def _get_owned_event(client: Database, user_id: str, event_id: UUID) -> dict:
 def _get_owned_pending_proposal(client: Database, user_id: str, event_id: UUID) -> dict:
     proposal = db_proposals.get_pending(client, user_id, str(event_id))
     if proposal is None:
-        raise HTTPException(
-            status_code=400,
-            detail=error_detail(ErrorCode.INVALID_REQUEST, "Event has no pending change proposal"),
-        )
+        # Usually decided already, in another tab: the app answers 409
+        # PROPOSAL_NOT_PENDING, the same as a transition that loses the race.
+        raise db_errors.ProposalStateError(f"event {event_id} has no pending change proposal")
     return proposal
 
 

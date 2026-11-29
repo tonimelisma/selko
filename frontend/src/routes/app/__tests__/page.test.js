@@ -47,13 +47,15 @@ const mockSyncEventToCalendar = vi.fn();
 const mockInitiateGoogleAuth = vi.fn();
 const mockInitiateOutlookAuth = vi.fn();
 const mockUndoHistoryEvent = vi.fn();
+const mockApplyEventChange = vi.fn();
+const mockRejectEventChange = vi.fn();
 
 vi.mock('#lib/api/backend.js', () => ({
 	syncEventToCalendar: (...args) => mockSyncEventToCalendar(...args),
 	initiateGoogleAuth: (...args) => mockInitiateGoogleAuth(...args),
 	initiateOutlookAuth: (...args) => mockInitiateOutlookAuth(...args),
-	applyEventChange: vi.fn().mockResolvedValue({ data: { status: 'approved' }, error: null }),
-	rejectEventChange: vi.fn().mockResolvedValue({ data: { status: 'deleted' }, error: null }),
+	applyEventChange: (...args) => mockApplyEventChange(...args),
+	rejectEventChange: (...args) => mockRejectEventChange(...args),
 	undoHistoryEvent: (...args) => mockUndoHistoryEvent(...args)
 }));
 
@@ -67,6 +69,8 @@ describe('Review Queue (App Page)', () => {
 		mockSyncEventToCalendar.mockResolvedValue({ data: null, error: null });
 		mockFetchPendingEventsWithSources.mockResolvedValue({ data: [], error: null });
 		mockUndoHistoryEvent.mockResolvedValue({ data: { event_id: 'evt-1', status: 'pending_review' }, error: null });
+		mockApplyEventChange.mockResolvedValue({ data: { status: 'active' }, error: null });
+		mockRejectEventChange.mockResolvedValue({ data: { status: 'active' }, error: null });
 		mockUpdateEventStatus.mockResolvedValue({ data: null, error: null });
 		mockCreateSenderRule.mockResolvedValue({ data: { id: 'rule-1' }, error: null });
 		mockIgnoreSenderRetroactive.mockResolvedValue({
@@ -74,6 +78,66 @@ describe('Review Queue (App Page)', () => {
 			error: null
 		});
 	});
+
+	const changeEvent = {
+		id: 'evt-change',
+		title: 'Moved Meetup',
+		start_datetime: '2030-01-20T14:00:00Z',
+		review_status: 'active',
+		event_sources: [
+			{ emails: { id: 'email-9', subject: 'Moved', from_email: 'host@example.test', from_name: 'Host', date_sent: '2030-01-10T10:00:00Z' } }
+		],
+		event_change_proposals: [
+			{
+				id: 'proposal-1',
+				kind: 'material_update',
+				status: 'pending',
+				change_set: { changes: [{ field: 'location', before: 'Old hall', after: 'New hall' }] }
+			}
+		]
+	};
+	const decidedElsewhere = {
+		message: 'This change was already decided elsewhere',
+		status: 409,
+		code: 'PROPOSAL_NOT_PENDING'
+	};
+
+	function connectedWithChange() {
+		mockFetchIntegrations.mockResolvedValue({
+			data: [
+				{ id: '1', provider: 'gmail', status: 'active' },
+				{ id: '2', provider: 'google_calendar', status: 'active' }
+			],
+			error: null
+		});
+		mockFetchPendingEventsWithSources
+			.mockResolvedValueOnce({ data: [changeEvent], error: null })
+			.mockResolvedValue({ data: [], error: null });
+	}
+
+	for (const [action, label, mock] of [
+		['accept', 'Accept', () => mockApplyEventChange],
+		['reject', 'Reject', () => mockRejectEventChange]
+	]) {
+		// Validates: SEL-589
+		it(`refreshes without an error when a change to ${action} was already decided in another tab`, async () => {
+			const user = userEvent.setup();
+			connectedWithChange();
+			mock().mockResolvedValue({ data: null, error: decidedElsewhere });
+
+			render(AppPage);
+			const button = await screen.findByRole('button', { name: `${label} Moved Meetup` });
+			const loadsBefore = mockFetchPendingEventsWithSources.mock.calls.length;
+
+			await user.click(button);
+
+			await waitFor(() => {
+				expect(mockFetchPendingEventsWithSources.mock.calls.length).toBeGreaterThan(loadsBefore);
+				expect(screen.queryByText('Moved Meetup')).not.toBeInTheDocument();
+			});
+			expect(screen.queryByText('This change was already decided elsewhere')).not.toBeInTheDocument();
+		});
+	}
 
 	it('shows loading spinner while fetching integrations', () => {
 		mockFetchIntegrations.mockReturnValue(new Promise(() => {}));

@@ -429,6 +429,31 @@ describe('History Page', () => {
 		});
 	});
 
+	// Validates: SEL-589
+	it('refreshes without an error when the undo was already done elsewhere', async () => {
+		const user = userEvent.setup();
+		const now = new Date();
+		mockFetchActivityEvents.mockResolvedValue({
+			data: [{ id: 'evt-1', title: 'Meeting', status: 'approved', updated_at: now.toISOString(), event_sources: [] }],
+			count: 1,
+			error: null
+		});
+		mockUndoHistoryEvent.mockResolvedValueOnce({
+			data: null,
+			error: { message: 'This change was already decided elsewhere', status: 409, code: 'PROPOSAL_NOT_PENDING' }
+		});
+
+		render(HistoryPage);
+		await waitFor(() => expect(screen.getByText('Undo')).toBeInTheDocument());
+		const loadsBefore = mockFetchActivityEvents.mock.calls.length;
+
+		await user.click(screen.getByText('Undo'));
+
+		await waitFor(() => expect(mockFetchActivityEvents.mock.calls.length).toBeGreaterThan(loadsBefore));
+		expect(screen.queryByText('This change was already decided elsewhere')).not.toBeInTheDocument();
+		expect(screen.getByText('Review changes before force undo').closest('dialog')).not.toHaveAttribute('open');
+	});
+
 	// Validates: SEL-542
 	it('shows Force Undo when calendar diverged', async () => {
 		const user = userEvent.setup();

@@ -72,3 +72,15 @@ describe('toAppError', () => {
 		expect(toAppError(original).originalError).toBe(original);
 	});
 });
+
+describe('isDecidedElsewhere', () => {
+	// Validates: SEL-589
+	it('is true only for the 409s that mean another tab already decided', async () => {
+		const { isDecidedElsewhere } = await import('../errors.js');
+		expect(isDecidedElsewhere({ status: 409, code: 'PROPOSAL_NOT_PENDING' })).toBe(true);
+		expect(isDecidedElsewhere({ status: 409, code: 'STALE_PROPOSAL' })).toBe(true);
+		expect(isDecidedElsewhere({ status: 409, code: 'CALENDAR_DIVERGED' })).toBe(false);
+		expect(isDecidedElsewhere({ status: 400, code: 'INVALID_REQUEST' })).toBe(false);
+		expect(isDecidedElsewhere(null)).toBe(false);
+	});
+});

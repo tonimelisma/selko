@@ -225,6 +225,9 @@ contract, and the backend routes and static serving it depends on.
 - **SEL-581** Selko's error alert shall have role `alert` with `aria-live`, and offer Retry only
   when the page can retry. [verified]
 
+- **SEL-589** If an accept, reject or undo answers 409 `PROPOSAL_NOT_PENDING` or
+  `STALE_PROPOSAL`, then the web app shall refresh the list and show no error. [verified]
+
 ## Serving the web app
 
 - **SEL-585** When a browser requests a page path (`/`, `/login`, `/register`, `/privacy`,
