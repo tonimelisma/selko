@@ -1,10 +1,10 @@
 <script>
 	import { goto } from '$app/navigation';
 	import { _ } from 'svelte-i18n';
-	import { signIn } from '$lib/auth.js';
-	import ErrorAlert from '$lib/components/ErrorAlert.svelte';
-	import LogoMark from '$lib/components/LogoMark.svelte';
-	import { safeNextPath } from '$lib/safe-redirect.js';
+	import { signIn } from '#lib/auth.js';
+	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import LogoMark from '#lib/components/LogoMark.svelte';
+	import { safeNextPath } from '#lib/safe-redirect.js';
 
 	let email = $state('');
 	let password = $state('');

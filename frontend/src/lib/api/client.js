@@ -8,13 +8,13 @@
  * `{message, status, code, ...}` from `parseApiError`.
  */
 
-import { getAccessToken, refresh } from '$lib/auth.js';
-import { API_REQUEST_TIMEOUT_MS, getApiBaseUrl, parseApiError } from '$lib/api/http.js';
+import { getAccessToken, refresh } from '#lib/auth.js';
+import { API_REQUEST_TIMEOUT_MS, getApiBaseUrl, parseApiError } from '#lib/api/http.js';
 
 export { getAccessToken, getApiBaseUrl, parseApiError };
 
 /**
- * @typedef {import('$lib/api/http.js').ApiError} ApiError
+ * @typedef {import('#lib/api/http.js').ApiError} ApiError
  */
 
 /**

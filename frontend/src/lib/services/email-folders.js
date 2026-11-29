@@ -1,4 +1,4 @@
-import * as backend from '$lib/api/backend.js';
+import * as backend from '#lib/api/backend.js';
 
 /**
  * The provider's user-configurable folders (system folders excluded).

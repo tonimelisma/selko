@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockAuth = { token: 'old-token', getAccessToken: vi.fn(), refresh: vi.fn() };
-vi.mock('$lib/auth.js', () => ({
+vi.mock('#lib/auth.js', () => ({
 	getAccessToken: (...args) => mockAuth.getAccessToken(...args),
 	refresh: (...args) => mockAuth.refresh(...args)
 }));

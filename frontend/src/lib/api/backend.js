@@ -4,16 +4,16 @@
  * owns the token, the timeout and the 401 refresh.
  */
 
-import { apiFetch, getAccessToken, getApiBaseUrl, parseApiError } from '$lib/api/client.js';
+import { apiFetch, getAccessToken, getApiBaseUrl, parseApiError } from '#lib/api/client.js';
 
 /**
- * @typedef {import('$lib/api/http.js').ApiError} ApiError
+ * @typedef {import('#lib/api/http.js').ApiError} ApiError
  */
 
 /**
  * Call the API and keep this module's `{data, error}` shape.
  * @param {string} endpoint
- * @param {import('$lib/api/client.js').ApiFetchOptions} [options]
+ * @param {import('#lib/api/client.js').ApiFetchOptions} [options]
  * @returns {Promise<{data: any, error: ApiError | null}>}
  */
 async function request(endpoint, options = {}) {

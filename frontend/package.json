@@ -2,6 +2,10 @@
   "name": "selko-frontend",
   "version": "0.0.1",
   "private": true,
+  "imports": {
+    "#lib": "./src/lib",
+    "#lib/*": "./src/lib/*"
+  },
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
@@ -41,7 +45,6 @@
     "svelte-i18n": "^4.0.1"
   },
   "overrides": {
-    "cookie": "^0.7.2",
     "esbuild": "^0.28.1"
   },
   "type": "module"

@@ -1,5 +1,5 @@
 <script>
-	import LogoMark from '$lib/components/LogoMark.svelte';
+	import LogoMark from '#lib/components/LogoMark.svelte';
 
 	const contactEmail = 'toni.melisma@gmail.com';
 	const lastUpdated = 'November 25, 2026';

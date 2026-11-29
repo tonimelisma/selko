@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
 
 /**
  * @typedef {'all_day' | 'day_9_to_5' | 'morning_8_to_9' | 'custom'} AllDayDisplayMode
@@ -19,7 +19,7 @@ import { toAppError } from '$lib/errors.js';
 
 /**
  * Get the user's calendar settings (null when none are saved yet).
- * @returns {Promise<{data: CalendarSettings | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: CalendarSettings | null, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function getCalendarSettings() {
 	const { data, error } = await apiFetch('/settings/calendar');
@@ -35,7 +35,7 @@ export async function getCalendarSettings() {
  * @param {AllDayDisplayMode} [settings.all_day_display_mode]
  * @param {string | null} [settings.all_day_custom_start]
  * @param {string | null} [settings.all_day_custom_end]
- * @returns {Promise<{data: CalendarSettings | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: CalendarSettings | null, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function updateCalendarSettings(settings) {
 	/** @type {Record<string, unknown>} */

@@ -1,8 +1,8 @@
 <script>
 	import { _ } from 'svelte-i18n';
-	import { signUp } from '$lib/auth.js';
-	import ErrorAlert from '$lib/components/ErrorAlert.svelte';
-	import LogoMark from '$lib/components/LogoMark.svelte';
+	import { signUp } from '#lib/auth.js';
+	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import LogoMark from '#lib/components/LogoMark.svelte';
 
 	let email = $state('');
 	let password = $state('');

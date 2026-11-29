@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
 
 /**
  * @typedef {Object} EmailSummary
@@ -16,7 +16,7 @@ import { toAppError } from '$lib/errors.js';
 /**
  * Get the summary of one email (sender, subject, date, snippet).
  * @param {string} emailId - The email UUID
- * @returns {Promise<{data: EmailSummary | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: EmailSummary | null, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function getEmail(emailId) {
 	const { data, error } = await apiFetch(`/emails/${encodeURIComponent(emailId)}`);

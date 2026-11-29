@@ -24,25 +24,6 @@ export const afterNavigate = vi.fn();
 export const onNavigate = vi.fn();
 export const disableScrollHandling = vi.fn();
 
-// Mock $app/stores
-import { readable, writable } from 'svelte/store';
-
-export const page = readable({
-	url: new URL('http://localhost'),
-	params: {},
-	route: { id: '' },
-	status: 200,
-	error: null,
-	data: {},
-	form: null
-});
-
-export const navigating = readable(null);
-export const updated = {
-	subscribe: readable(false).subscribe,
-	check: vi.fn()
-};
-
 // Reset all mocks before each test
 beforeEach(() => {
 	vi.clearAllMocks();

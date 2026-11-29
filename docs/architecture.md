@@ -42,7 +42,7 @@ per-user daily quotas, run in the worker pool, never inline in a request except 
 
 | Layer | Choice | Why |
 |---|---|---|
-| Web | SvelteKit 2 + DaisyUI | Small, fast, static build served by the API |
+| Web | SvelteKit 3 + DaisyUI | Small, fast, static build served by the API |
 | API | FastAPI (Python) | Async-native; the workload is I/O bound; Pydantic validates requests and LLM output |
 | Data | SQLite (WAL, STRICT tables) | One file, no server, transactional, enough for this load ([ADR 0004](adr/0004-no-hosted-database.md)) |
 | Files | The data directory | Attachments next to the database; one volume to back up ([ADR 0007](adr/0007-attachments-are-files.md)) |

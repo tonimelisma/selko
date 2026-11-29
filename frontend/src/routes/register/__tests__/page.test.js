@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 
 const mockSignUp = vi.fn();
-vi.mock('$lib/auth.js', () => ({
+vi.mock('#lib/auth.js', () => ({
 	signUp: (...args) => mockSignUp(...args)
 }));
 

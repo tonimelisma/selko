@@ -11,7 +11,7 @@ vi.mock('$app/navigation', () => ({
 
 // Mock the auth module: signIn(email, password) → {user, error}
 const mockSignInWithPassword = vi.fn();
-vi.mock('$lib/auth.js', () => ({
+vi.mock('#lib/auth.js', () => ({
 	signIn: (email, password) => mockSignInWithPassword({ email, password })
 }));
 

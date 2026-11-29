@@ -4,6 +4,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 export default defineConfig({
 	plugins: [
 		svelte({
+			// The app's options live in vite.config.js (SvelteKit 3 has no svelte.config.js).
+			configFile: false,
 			compilerOptions: {
 				// Enable runes for Svelte 5
 				runes: true
@@ -29,9 +31,9 @@ export default defineConfig({
 			exclude: ['src/lib/**/*.test.js', 'src/lib/**/*.spec.js']
 		},
 		alias: {
-			$lib: new URL('./src/lib', import.meta.url).pathname,
+			'#lib': new URL('./src/lib', import.meta.url).pathname,
 			'$app/navigation': new URL('./vitest.setup.js', import.meta.url).pathname,
-			'$app/stores': new URL('./vitest.setup.js', import.meta.url).pathname
+			'$app/state': new URL('./vitest.app-state.js', import.meta.url).pathname
 		}
 	},
 	resolve: {

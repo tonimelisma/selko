@@ -77,7 +77,6 @@ jobs:
               - 'frontend/package.json'
               - 'frontend/package-lock.json'
               - 'frontend/jsconfig.json'
-              - 'frontend/svelte.config.js'
               - 'frontend/vite.config.js'
               - 'frontend/postcss.config.js'
               - 'frontend/scripts/**'

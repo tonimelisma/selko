@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
 
 /**
  * @typedef {'auto_approve' | 'ignore'} SenderRuleAction
@@ -18,7 +18,7 @@ import { toAppError } from '$lib/errors.js';
 
 /**
  * Fetch all sender rules for the current user, newest first.
- * @returns {Promise<{data: SenderRule[], error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: SenderRule[], error: import('#lib/errors.js').AppError | null}>}
  */
 export async function fetchSenderRules() {
 	const { data, error } = await apiFetch('/sender-rules');
@@ -32,7 +32,7 @@ export async function fetchSenderRules() {
  * @param {string} [rule.sender_domain] - Domain to match (e.g., "example.com")
  * @param {string} [rule.sender_email] - Email to match (takes precedence over domain)
  * @param {SenderRuleAction} rule.action - Action to take
- * @returns {Promise<{data: SenderRule | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: SenderRule | null, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function createSenderRule(rule) {
 	if (!rule.sender_domain && !rule.sender_email) {
@@ -55,7 +55,7 @@ export async function createSenderRule(rule) {
  * atomic server-side call, rejects their pending events in the New lane AND
  * discards their proposals in the Changes lane.
  * @param {string} senderEmail - The sender's email address
- * @returns {Promise<{data: {rejected_new: number, discarded_changes: number} | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: {rejected_new: number, discarded_changes: number} | null, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function ignoreSenderRetroactive(senderEmail) {
 	const { data, error } = await apiFetch('/sender-rules/ignore-sender', {
@@ -69,7 +69,7 @@ export async function ignoreSenderRetroactive(senderEmail) {
 /**
  * Delete a sender rule
  * @param {string} ruleId - The rule UUID
- * @returns {Promise<{error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{error: import('#lib/errors.js').AppError | null}>}
  */
 export async function deleteSenderRule(ruleId) {
 	const { error } = await apiFetch(`/sender-rules/${encodeURIComponent(ruleId)}`, { method: 'DELETE' });

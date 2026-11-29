@@ -1,44 +1,44 @@
 <script>
 	import { onMount, onDestroy } from 'svelte';
 	import { _ } from 'svelte-i18n';
-	import { fetchIntegrations } from '$lib/services/integrations.js';
+	import { fetchIntegrations } from '#lib/services/integrations.js';
 	import {
 		fetchPendingEventsWithSources,
 		updateEventStatus,
 		isNewReviewEvent,
 		isChangeReviewEvent,
 		pendingEventProposal
-	} from '$lib/services/events.js';
-	import { createSenderRule, ignoreSenderRetroactive } from '$lib/services/sender-rules.js';
+	} from '#lib/services/events.js';
+	import { createSenderRule, ignoreSenderRetroactive } from '#lib/services/sender-rules.js';
 	import {
 		applyEventChange,
 		rejectEventChange,
 		undoHistoryEvent,
 		initiateGoogleAuth,
 		initiateOutlookAuth
-	} from '$lib/api/backend.js';
-	import IntegrationStatus from '$lib/components/IntegrationStatus.svelte';
-	import ConnectionRecovery from '$lib/components/ConnectionRecovery.svelte';
-	import SenderHeader from '$lib/components/SenderHeader.svelte';
-	import EventCard from '$lib/components/EventCard.svelte';
-	import ChangeCard from '$lib/components/ChangeCard.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import ErrorAlert from '$lib/components/ErrorAlert.svelte';
-	import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
-	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import InlineActionError from '$lib/components/InlineActionError.svelte';
-	import { resolveEventSender } from '$lib/event-sender.js';
-	import { hasWritableCalendar } from '$lib/calendar-providers.js';
-	import * as liveUpdates from '$lib/live-updates.js';
+	} from '#lib/api/backend.js';
+	import IntegrationStatus from '#lib/components/IntegrationStatus.svelte';
+	import ConnectionRecovery from '#lib/components/ConnectionRecovery.svelte';
+	import SenderHeader from '#lib/components/SenderHeader.svelte';
+	import EventCard from '#lib/components/EventCard.svelte';
+	import ChangeCard from '#lib/components/ChangeCard.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
+	import InlineActionError from '#lib/components/InlineActionError.svelte';
+	import { resolveEventSender } from '#lib/event-sender.js';
+	import { hasWritableCalendar } from '#lib/calendar-providers.js';
+	import * as liveUpdates from '#lib/live-updates.js';
 	import {
 		createLaneOrder,
 		seedLaneOrder,
 		reconcileLaneOrder,
 		sortLaneEvents
-	} from '$lib/review-queue-order.js';
-	import DispositionedCard from '$lib/components/DispositionedCard.svelte';
-	import { translateOnlyFlip } from '$lib/translate-only-flip.js';
+	} from '#lib/review-queue-order.js';
+	import DispositionedCard from '#lib/components/DispositionedCard.svelte';
+	import { translateOnlyFlip } from '#lib/translate-only-flip.js';
 
 	/** @type {any[]} */
 	let integrationsList = $state([]);

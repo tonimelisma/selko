@@ -7,7 +7,7 @@ const mockAuth = {
 	refresh: vi.fn()
 };
 
-vi.mock('$lib/auth.js', () => ({
+vi.mock('#lib/auth.js', () => ({
 	getAccessToken: (...args) => mockAuth.getAccessToken(...args),
 	refresh: (...args) => mockAuth.refresh(...args)
 }));

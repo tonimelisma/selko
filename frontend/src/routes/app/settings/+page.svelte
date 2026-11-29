@@ -2,27 +2,27 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { _ } from 'svelte-i18n';
-	import { user } from '$lib/stores.js';
-	import { signOut } from '$lib/auth.js';
-	import * as liveUpdates from '$lib/live-updates.js';
-	import { fetchIntegrations, disconnectIntegrations } from '$lib/services/integrations.js';
-	import { GOOGLE_PROVIDERS } from '$lib/google-connection.js';
-	import { hasWritableCalendar, needsOutlookCalendarReconnect } from '$lib/calendar-providers.js';
-	import { getCalendarSettings, updateCalendarSettings } from '$lib/services/calendar-settings.js';
+	import { user } from '#lib/stores.js';
+	import { signOut } from '#lib/auth.js';
+	import * as liveUpdates from '#lib/live-updates.js';
+	import { fetchIntegrations, disconnectIntegrations } from '#lib/services/integrations.js';
+	import { GOOGLE_PROVIDERS } from '#lib/google-connection.js';
+	import { hasWritableCalendar, needsOutlookCalendarReconnect } from '#lib/calendar-providers.js';
+	import { getCalendarSettings, updateCalendarSettings } from '#lib/services/calendar-settings.js';
 	import {
 		listCalendars,
 		initiateGoogleAuth,
 		initiateOutlookAuth
-	} from '$lib/api/backend.js';
-	import { fetchEmailFolders, updateEmailFolder } from '$lib/services/email-folders.js';
-	import IntegrationStatus from '$lib/components/IntegrationStatus.svelte';
-	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
-	import SenderRulesPanel from '$lib/components/SenderRulesPanel.svelte';
-	import ErrorAlert from '$lib/components/ErrorAlert.svelte';
-	import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-	import LabeledSwitch from '$lib/components/LabeledSwitch.svelte';
-	import InlineActionError from '$lib/components/InlineActionError.svelte';
+	} from '#lib/api/backend.js';
+	import { fetchEmailFolders, updateEmailFolder } from '#lib/services/email-folders.js';
+	import IntegrationStatus from '#lib/components/IntegrationStatus.svelte';
+	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import SenderRulesPanel from '#lib/components/SenderRulesPanel.svelte';
+	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+	import LabeledSwitch from '#lib/components/LabeledSwitch.svelte';
+	import InlineActionError from '#lib/components/InlineActionError.svelte';
 
 	/** @type {any[]} */
 	let integrationsList = $state([]);

@@ -1,24 +1,23 @@
 <script>
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import { get } from 'svelte/store';
+	import { page } from '$app/state';
 	import { _ } from 'svelte-i18n';
-	import { getEvent, updateEvent, updateEventStatus, isNewReviewEvent } from '$lib/services/events.js';
-	import { undoHistoryEvent } from '$lib/api/backend.js';
-	import { getEmail } from '$lib/services/emails.js';
-	import { fetchAttachments, downloadAttachment, isDownloadable } from '$lib/services/attachments.js';
-	import { fetchIntegrations } from '$lib/services/integrations.js';
-	import { hasWritableCalendar } from '$lib/calendar-providers.js';
+	import { getEvent, updateEvent, updateEventStatus, isNewReviewEvent } from '#lib/services/events.js';
+	import { undoHistoryEvent } from '#lib/api/backend.js';
+	import { getEmail } from '#lib/services/emails.js';
+	import { fetchAttachments, downloadAttachment, isDownloadable } from '#lib/services/attachments.js';
+	import { fetchIntegrations } from '#lib/services/integrations.js';
+	import { hasWritableCalendar } from '#lib/calendar-providers.js';
 	import {
 		initiateGoogleAuth,
 		initiateOutlookAuth
-	} from '$lib/api/backend.js';
-import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import ConnectionRecovery from '$lib/components/ConnectionRecovery.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
-	import ErrorAlert from '$lib/components/ErrorAlert.svelte';
-	import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
+	} from '#lib/api/backend.js';
+import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import ConnectionRecovery from '#lib/components/ConnectionRecovery.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 
 	let eventId = $state('');
 	/** @type {any} */
@@ -65,7 +64,7 @@ import StatusBadge from '$lib/components/StatusBadge.svelte';
 	let description = $state('');
 
 	onMount(async () => {
-		eventId = get(page).params.id || '';
+		eventId = page.params.id || '';
 		if (eventId) {
 			await loadEventData();
 		}

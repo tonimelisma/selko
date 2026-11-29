@@ -2,8 +2,8 @@
 	import { _ } from 'svelte-i18n';
 	import StatusBadge from './StatusBadge.svelte';
 	import InlineActionError from './InlineActionError.svelte';
-	import { deriveGoogleConnection } from '$lib/google-connection.js';
-	import { hasWritableCalendar } from '$lib/calendar-providers.js';
+	import { deriveGoogleConnection } from '#lib/google-connection.js';
+	import { hasWritableCalendar } from '#lib/calendar-providers.js';
 
 	let {
 		integrations = [],

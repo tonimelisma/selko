@@ -7,7 +7,7 @@ const mockFetchActivityEvents = vi.fn();
 const mockGetEvent = vi.fn();
 const mockUpdateEventStatus = vi.fn();
 
-vi.mock('$lib/services/events.js', () => ({
+vi.mock('#lib/services/events.js', () => ({
 	fetchActivityEvents: (...args) => mockFetchActivityEvents(...args),
 	getEvent: (...args) => mockGetEvent(...args),
 	updateEventStatus: (...args) => mockUpdateEventStatus(...args)
@@ -19,13 +19,13 @@ const mockFetchEmailHistory = vi.fn();
 const mockFetchEmailProcessingState = vi.fn();
 const mockQueueEmailReprocess = vi.fn();
 
-vi.mock('$lib/services/email-history.js', () => ({
+vi.mock('#lib/services/email-history.js', () => ({
 	fetchEmailHistory: (...args) => mockFetchEmailHistory(...args),
 	fetchEmailProcessingState: (...args) => mockFetchEmailProcessingState(...args),
 	queueEmailReprocess: (...args) => mockQueueEmailReprocess(...args)
 }));
 
-vi.mock('$lib/api/backend.js', () => ({
+vi.mock('#lib/api/backend.js', () => ({
 	syncEventToCalendar: (...args) => mockSyncEventToCalendar(...args),
 	undoHistoryEvent: (...args) => mockUndoHistoryEvent(...args)
 }));

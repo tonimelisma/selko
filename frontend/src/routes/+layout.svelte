@@ -1,9 +1,9 @@
 <script>
 	import '../app.css';
-	import '$lib/i18n';
+	import '#lib/i18n/index.js';
 	import { onMount } from 'svelte';
 	import { _, isLoading as isLocaleLoading } from 'svelte-i18n';
-	import { initAuth } from '$lib/stores.js';
+	import { initAuth } from '#lib/stores.js';
 
 	let { children } = $props();
 
