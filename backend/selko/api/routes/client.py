@@ -1,4 +1,4 @@
-"""The web app's data API (03-api-auth-web.md §A, E1-E19, and E25).
+"""The web app's data API (docs/design/client-api.md).
 
 Each handler takes the verified user from the token and passes its id to the
 data layer; another user's row and a missing row both answer 404, so ids

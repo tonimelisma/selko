@@ -9,22 +9,10 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).parents[1] / "selko"
 RUNTIME_ROOTS = {"selko.api", "selko.api.app", "selko.worker_app", "selko.admin"}
 
-# Modules deliberately outside the runtime import graph. Each entry names the
-# owner and reason so a parked subsystem cannot silently become forgotten.
-# An empty allowlist is the goal; these three are the pre-existing parked
-# Google Photos ingestion path, which has no runtime owner by design.
-DELIBERATELY_UNREACHABLE: dict[str, str] = {
-    "selko.services.google_photos": (
-        "owner=photo-ingestion; Google Photos ingestion is parked and disabled"
-    ),
-    "selko.workers.photo_fetch": (
-        "owner=photo-ingestion; Google Photos ingestion is parked and disabled"
-    ),
-    "selko.services.scheduled_tasks": (
-        "owner=photo-ingestion; parked with it. Its only runtime caller was the "
-        "startup unlock, which selko.db.startup.reset_leases_at_startup now does"
-    ),
-}
+# Modules deliberately outside the runtime import graph, each with its owner
+# and reason so a parked subsystem cannot silently become forgotten. Empty is
+# the goal; an entry must name a module that exists.
+DELIBERATELY_UNREACHABLE: dict[str, str] = {}
 
 
 def _module_name(path: Path) -> str:
@@ -114,13 +102,17 @@ def test_every_worker_and_service_module_is_reachable() -> None:
         for module in graph
         if module.startswith(("selko.services.", "selko.workers.", "selko.db"))
     }
-    # The SQLite data layer (docs/specs/sqlite-single-process/) lands before the
-    # app opens the database; the increment that wires it removes this line.
-    not_yet_wired = {m for m in runtime_modules if m.startswith("selko.db") or m == "selko.services.accounts"}
-    missing = sorted(runtime_modules - reachable - set(DELIBERATELY_UNREACHABLE) - not_yet_wired)
+    missing = sorted(runtime_modules - reachable - set(DELIBERATELY_UNREACHABLE))
 
     assert not missing, (
         "unreachable service/worker modules: "
         + ", ".join(missing)
         + "; add a real runtime import or a justified allowlist entry"
     )
+
+
+# Validates: SEL-678
+def test_every_allowlist_entry_names_an_existing_module() -> None:
+    """A stale entry (a deleted module) would exempt whatever later takes its name."""
+    stale = sorted(set(DELIBERATELY_UNREACHABLE) - set(_build_import_graph()))
+    assert not stale, f"allowlisted modules that do not exist: {stale}"

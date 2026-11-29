@@ -187,7 +187,7 @@ def complete_integration_reauthorization(
     One transaction, so a reconnect can never save new
     credentials without also, for ``google_calendar``, durably superseding
     any in-flight recovery and scheduling a fresh one in the same
-    transaction (docs/specs/oauth-reconnect-catch-up.md). Gmail/Outlook need
+    transaction (docs/design/integrations.md). Gmail/Outlook need
     no recovery record here: `integrations_ensure_email_sync_state` already
     resumes them from durable provider cursors the moment this upsert makes
     the integration active again.

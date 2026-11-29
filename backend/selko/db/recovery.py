@@ -1,15 +1,13 @@
-"""Reconnect recovery: the five Postgres functions behind ``integration_recoveries``.
+"""Reconnect recovery: ``integration_recoveries``.
 
-Ports of ``complete_integration_reauthorization``,
-``claim_integration_recovery``, ``requeue_calendar_recovery_batch``,
-``refresh_waiting_calendar_recoveries`` and
-``unlock_expired_integration_recoveries``
-(docs/specs/sqlite-single-process/02-data-layer.md §2.7, functions 49-53),
-plus the one read the web app makes of the table (the ConnectionRecovery card).
+``complete_integration_reauthorization`` saves new credentials and opens the
+recovery generation in one transaction; ``claim_integration_recovery``,
+``requeue_calendar_recovery_batch``, ``refresh_waiting_calendar_recoveries``
+and ``unlock_expired_integration_recoveries`` drive it; one read serves the web
+app's ConnectionRecovery card (docs/design/integrations.md).
 
-Each write is one ``db.write()`` transaction, as each Postgres function was one
-statement-level transaction. ``FOR UPDATE SKIP LOCKED`` is unnecessary: the
-single writer already holds the only write lock.
+Each write is one ``db.write()`` transaction; the single writer holds the only
+write lock, so no row locking is needed.
 """
 
 from __future__ import annotations

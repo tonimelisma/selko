@@ -1,6 +1,6 @@
 /**
  * Live updates: one server-sent-event stream per signed-in tab
- * (docs/specs/sqlite-single-process/03-api-auth-web.md §C).
+ * (docs/design/client-api.md).
  *
  * `GET /live` is read with a streaming `fetch` carrying the normal Bearer
  * token (no token in a URL). Frames:

@@ -626,7 +626,7 @@ async def test_an_open_outlook_circuit_does_not_stop_google_claims():
 
     worker_pool = pool_module.WorkerPool.__new__(pool_module.WorkerPool)
     worker_pool.config = MagicMock(llm_claim_lease_seconds=60, recovery_refresh_interval_seconds=0)
-    worker_pool.pg_pool = MagicMock()
+    worker_pool.db = MagicMock()
     worker_pool._client = MagicMock()
     import asyncio
 

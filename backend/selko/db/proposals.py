@@ -1,13 +1,12 @@
 """Event change proposals: the Changes lane's transitions and reads.
 
-Ports of ``_lock_owned_pending_proposal``, ``event_change_proposal_hash``,
 ``apply_event_change_proposal``, ``reject_event_change_proposal``,
-``reopen_event_change_proposal`` and ``resolve_event_change_proposal``
-(docs/specs/sqlite-single-process/02-data-layer.md §2.6). The deferred
-invariant (``enforce_event_change_proposal_invariant``, §5.5) is checked by
-`Tx` before COMMIT for every event a transaction touched, so a transition may
-pass through an intermediate state (reopen sets the proposal pending before the
-event active) exactly as it could in Postgres.
+``reopen_event_change_proposal`` and ``resolve_event_change_proposal`` lock the
+owner's pending proposal (``_lock_owned_pending_proposal``, optionally fenced on
+``event_change_proposal_hash``). The cross-row invariant (a pending proposal
+needs an active event) is checked by `Tx` before COMMIT for every event a
+transaction touched, so a transition may pass through an intermediate state
+(reopen sets the proposal pending before the event active).
 
 Each transition has a ``*_in_tx`` form so another function can run it inside
 its own transaction (``sender_rules.ignore_sender_and_reject_pending``).

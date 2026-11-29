@@ -97,6 +97,8 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   read its events. [verified]
 - **SEL-694** Selko shall keep no `action_history` table, and if the table holds a row when the
   migration that drops it runs, then Selko shall fail that migration and keep the row. [verified]
+- **SEL-696** Selko shall keep no `event_repair_audit` table, and if the table holds a row when the
+  migration that drops it runs, then Selko shall fail that migration and keep the row. [verified]
 
 ## Startup
 
@@ -257,13 +259,16 @@ metrics, error bodies, configuration, operator commands, repository guards and v
 - **SEL-677** Selko shall contain no import of a hosted-database client (supabase, postgrest,
   asyncpg, gotrue, realtime, storage3, psycopg) in any Python file, including imports inside
   functions, and no such package in `uv.lock`. [verified]
-- **SEL-678** Selko shall keep every module under `selko.services` and `selko.workers` reachable
-  by import from a runtime root (`selko.api`, `selko.worker_app`, `selko.admin`), except modules
-  named with an owner and reason in the test's allowlist. [verified]
+- **SEL-678** Selko shall keep every module under `selko.services`, `selko.workers` and `selko.db`
+  reachable by import from a runtime root (`selko.api`, `selko.worker_app`, `selko.admin`), except
+  modules named with an owner and reason in the test's allowlist, and every allowlist entry shall
+  name a module that exists. [verified]
 - **SEL-679** Selko shall keep SQL that inserts into, updates or deletes from `events` only in the
   allowlisted data-layer modules (`db/events.py` and the named transitions). [verified]
 - **SEL-680** Selko shall carry no compatibility shims ("kept for compat", "deprecated alias",
   "Legacy alias") anywhere under `backend/selko/`. [verified]
+- **SEL-695** Every Markdown document under `docs/` that a source file under `backend/selko`, `frontend/src`,
+  `scripts` or `script` cites shall exist. [verified]
 - **SEL-681** Selko shall keep the backend package's README inside the backend package directory
   so the package builds on its own. [verified]
 

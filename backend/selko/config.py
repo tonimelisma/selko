@@ -79,8 +79,7 @@ class Config:
 
     # Test user credentials for CLI authentication
 
-    # Storage configuration
-    storage_bucket_attachments: str = "attachments"
+    # Attachments
     max_attachment_size: int = 50 * 1024 * 1024  # 50 MB
 
     # Per-type attachment size limits for LLM processing

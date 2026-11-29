@@ -76,7 +76,7 @@ class WorkItemLease:
 # record provenance and identity hints -- that is what keeps the match working,
 # and therefore what keeps the decision terminal rather than letting the next
 # email create a duplicate in the New lane -- but they never revive it.
-# See docs/specs/review-queue-integrity.md 8.2.
+# (SEL-230 to SEL-233, docs/requirements/review.md).
 DECLINED_REVIEW_STATUSES = frozenset({"rejected", "cancelled"})
 
 
@@ -2217,9 +2217,6 @@ def undo_history_event(
 
 
 
-# get_events_new / get_events_approved / get_events_updates / get_event_with_sources
-# were removed: nothing in backend/selko called them (the web app read PostgREST
-# directly), and get_events_updates read every user's sources (02 §3.9).
 
 
 def check_sender_rules(

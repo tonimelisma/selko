@@ -1,26 +1,17 @@
 """Calendar work items: the single owner of calendar delivery, and its routing.
 
-Ports of the Postgres functions in docs/specs/sqlite-single-process/02-data-layer.md
-§2.4 (22-38), plus the inline asyncpg statements and supabase-py table calls
-that touch ``calendar_work_items`` and ``calendar_sync_log`` (§3.4, §3.13, §4).
+Owns ``calendar_work_items`` and ``calendar_sync_log`` (ADR 0012).
 
 A work item owns action, generation, attempts, lease and failure for one event's
 calendar write. Every transition after the claim is fenced on
 ``(status='processing', locked_by, generation)``: a worker whose lease was
 superseded or reclaimed gets ``False`` / ``{"fenced": True}`` and changes
-nothing, exactly as the Postgres functions did.
+nothing.
 
-Routing (which calendar a write goes to) used to be computed per candidate row
-in SQL (``calendar_write_provider`` / ``calendar_integration_writable``), with
-Python twins in ``services/calendar_providers.py``. There is now one
-implementation: the twins, called on a batch of candidates read inside the
-claim's transaction (§5.1).
-
-Not ported, because nothing calls them (§2.4): ``claim_calendar_work`` (25),
-``heartbeat_calendar_work`` (29) and the SQL ``unlock_expired_event_locks``
-(30); the Python ``unlock_expired_event_locks`` only counts, which is
-`count_expired_leases`. ``calendar_work_item_owner_check`` (38) is the
-trigger pair in ``0001_initial.sql``.
+Routing (which calendar a write goes to) has one implementation,
+``services/calendar_providers.py``, called on a batch of candidates read
+inside the claim's transaction. ``count_expired_leases`` only counts; the
+owner check is the trigger pair in ``0001_initial.sql``.
 """
 
 from __future__ import annotations
@@ -204,7 +195,7 @@ def _enqueue_calendar_work(
         ),
     ).fetchone()
     tx.execute("UPDATE events SET updated_at = ? WHERE id = ?", (tx.now_text, event_id))
-    # Postgres never sent this (02 §0.3); the calendar workers wait for it.
+    # The calendar workers wait for this signal (ADR 0008).
     tx.emit_work(WORK_TYPE)
     return _decode_item(tx, row)  # type: ignore[return-value]
 

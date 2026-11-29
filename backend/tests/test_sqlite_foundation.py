@@ -23,7 +23,7 @@ POSTGRES_TABLES = {
     "attachments", "calendar_entries", "calendar_mirror_state",
     "calendar_sync_log", "calendar_work_items", "email_calendar_components",
     "email_folders", "email_ingestion_items", "email_sync_runs", "email_sync_state",
-    "emails", "event_change_proposals", "event_identity_hints", "event_repair_audit",
+    "emails", "event_change_proposals", "event_identity_hints",
     "event_sources", "events", "global_limits", "graph_api_failures",
     "integration_recoveries", "integrations", "llm_call_log", "oauth_states",
     "operational_incidents", "sender_rules",
@@ -94,6 +94,33 @@ def test_dropping_action_history_refuses_to_destroy_rows(tmp_path):
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT count(*) FROM action_history").fetchone()[0] == 1
     assert current_version(conn) == 2
+
+
+# Validates: SEL-696
+def test_event_repair_audit_is_dropped(tmp_path):
+    """Its only writer, the duplicate-repair tooling, is gone."""
+    path = tmp_path / "selko.db"
+    migrate(path)
+    assert "event_repair_audit" not in _tables(sqlite3.connect(path))
+
+
+# Validates: SEL-696
+def test_dropping_event_repair_audit_refuses_to_destroy_rows(tmp_path):
+    path = tmp_path / "selko.db"
+    _migrated_to(path, tmp_path, 3)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO users (id, email) VALUES ('u1', 'u1@example.test')")
+        conn.execute(
+            "INSERT INTO event_repair_audit (id, user_id, action, reason, actor) "
+            "VALUES ('r1', 'u1', 'cancel_event', 'test', 'operator')"
+        )
+
+    with pytest.raises(MigrationError, match="0004_drop_event_repair_audit.sql failed"):
+        migrate(path)
+
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT count(*) FROM event_repair_audit").fetchone()[0] == 1
+    assert current_version(conn) == 3
 
 
 # Validates: SEL-619

@@ -62,3 +62,21 @@ def test_apply_keeps_current_and_one_superseded_hash(tmp_path):
     assert current.exists()
     assert recent.exists()
     assert not old.exists()
+
+
+# Validates: SEL-688
+def test_default_dry_run_computes_the_current_hashes_itself(tmp_path):
+    """No EVAL_CURRENT_PROMPT_HASHES: the script asks the eval identity for every operation."""
+    import os
+
+    repo = SCRIPT.parents[1]
+    env = {**os.environ, "EVAL_RESULTS_ROOT": str(tmp_path), "SELKO_KEYVAULT_AUTH": "off"}
+    env.pop("EVAL_CURRENT_PROMPT_HASHES", None)
+    old = _write_result(tmp_path, "old12345678", "old", "2026-07-01")
+
+    result = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env, cwd=repo,
+                            timeout=120)
+
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.stdout.startswith("dry-run:"), result.stdout
+    assert old.exists()

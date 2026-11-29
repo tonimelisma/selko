@@ -32,9 +32,12 @@ CURRENT_HASHES_JSON="${EVAL_CURRENT_PROMPT_HASHES:-}"
 if [[ -z "$CURRENT_HASHES_JSON" ]]; then
   CURRENT_HASHES_JSON=$(uv run python - <<'PY'
 import json
+import typing
+from backend.tests.eval.identity import OperationName
 from backend.tests.eval.run_eval import get_prompt_hash
 
-print(json.dumps({operation: get_prompt_hash(operation) for operation in ("extract", "compare", "merge")}))
+# The operations the eval identity knows; a hard-coded list drifted once.
+print(json.dumps({operation: get_prompt_hash(operation) for operation in typing.get_args(OperationName)}))
 PY
 )
 fi

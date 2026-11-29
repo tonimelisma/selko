@@ -111,12 +111,12 @@ async def lifespan(app: FastAPI):
         worker_pool = WorkerPool(
             idle_sleep_seconds=config.worker_idle_sleep_seconds,
             error_backoff_seconds=config.worker_error_backoff_seconds,
-            pg_pool=db,
+            db=db,
             work_listener=db.signals,
         )
         await worker_pool.start()
 
-        ingestion_runtime = IngestionRuntime(db, config, pg_pool=db, work_listener=db.signals)
+        ingestion_runtime = IngestionRuntime(db, config, work_listener=db.signals)
         await ingestion_runtime.start()
 
         logger.info("Background workers started successfully")

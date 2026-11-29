@@ -1,11 +1,10 @@
-"""Work-state health: the port of ``health_work_state`` and the health reads.
+"""Work-state health: ``health_work_state`` and the health reads.
 
 ``health_work_state`` is the single counted health query behind ``/health``,
-``/health/ingestion`` and ``IngestionRuntime.health_snapshot``
-(docs/specs/sqlite-single-process/02-data-layer.md §2.8, function 54). All the
-counts come from one SELECT, so they share one read snapshot.
+``/health/ingestion`` and ``IngestionRuntime.health_snapshot``. All the counts
+come from one SELECT, so they share one read snapshot.
 
-Two counters must stay separate (CLAUDE.md, "Health signals must be able to
+Two counters must stay separate (ADR 0015, "Health signals must be able to
 return to green"): ``unclaimable_pending`` (a pending row the claim will never
 pick up: actionable, degrades the roll-up) and ``failed_emails`` (terminal
 history: permanent, never degrades it).

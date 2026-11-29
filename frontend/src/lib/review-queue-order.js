@@ -1,6 +1,6 @@
 /**
  * Review queue stable ordering — session-persistent ranks.
- * Implements docs/specs/review-queue-integrity.md §5.1.
+ * Requirements: SEL-522 and SEL-523 (docs/requirements/web.md).
  *
  * One LaneOrder per lane (pending_review, active-with-pending-proposal). Ranks increase
  * monotonically for the mounted session, never renumber after removal, and
@@ -56,7 +56,7 @@ export function seedLaneOrder(events, senderForEvent) {
 
 /**
  * Reconcile an existing lane order with a fresh server snapshot.
- * Rules (§5.1):
+ * Rules:
  * 1. ID already in eventRank keeps its rank.
  * 2. Sender already in senderRank keeps group rank even if earliest event disappeared.
  * 3. New card for existing sender appends after that sender's known cards (handled by sortLaneEvents).

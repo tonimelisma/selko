@@ -1,53 +1,15 @@
 """Integrations, OAuth states and calendar settings.
 
-The calendar sync log lives in ``db/calendar_work.py``.
-
-The SQLite replacement for every supabase-py ``.table(...)`` call on
-``integrations``, ``oauth_states``, and ``user_calendar_settings`` (docs/specs/sqlite-single-process/02-data-layer.md
-§3.1, §3.4, §3.10). RPCs on these tables (``complete_integration_reauthorization``)
-and ``integration_recoveries`` live in ``db/recovery.py``; ``email_sync_*`` and
-``email_folders`` in ``db/email_sync.py``.
-
-=========================================  =====================================
-Service call site                          db function
-=========================================  =====================================
-services/integrations.py:148               get_integration
-  (get_provider_integration)
-services/integrations.py:310               get_integration
-  (get_oauth_credentials)
-services/integrations.py:374               set_integration_status
-  (update_integration_status)
-services/integrations.py:457               update_integration_tokens
-  (update_oauth_credentials)                 (refresh_token left untouched)
-services/integrations.py:489               update_integration_tokens
-  (update_provider_tokens)                   (refresh_token=...)
-services/integrations.py:600               save_oauth_state
-  (_save_oauth_state)
-services/integrations.py:629, :645, :649   consume_oauth_state (one transaction)
-  (_validate_and_consume_oauth_state)
-services/integrations.py:674               delete_expired_oauth_states
-  (_clean_expired_oauth_states)
-services/integrations.py:910               delete_integration
-  (delete_integration)
-services/calendars.py:238                  list_integrations
-  (_user_integrations)
-services/calendars.py:461                  get_calendar_settings
-  (get_calendar_settings)
-services/calendars.py:511                  get_all_day_settings
-  (get_all_day_policy_and_timezone)
-services/calendars.py:597                  upsert_calendar_settings
-  (update_calendar_settings)
-api/routes/integrations.py:400             upsert_calendar_settings
-  (google_oauth_callback, timezone)
-=========================================  =====================================
-
-``users``: no service makes a ``.table("users")`` call except the health ping
-(``api/routes/health.py:120`` -> ``db.health.ping``); the profile row is
-written with the account (auth section). Nothing here.
+Owns ``integrations``, ``oauth_states`` and ``user_calendar_settings``, for
+``services/integrations.py``, ``services/calendars.py`` and the integration
+routes. The calendar sync log lives in ``db/calendar_work.py``; reconnect
+recovery (``complete_integration_reauthorization``, ``integration_recoveries``)
+in ``db/recovery.py``; ``email_sync_*`` and ``email_folders`` in
+``db/email_sync.py``.
 
 Every function takes ``db`` first and ``user_id`` next when the row is
-user-owned; a read never returns another user's row. The OAuth-state
-functions are keyed by the unguessable state token, as before.
+user-owned; a read never returns another user's row (ADR 0016). The OAuth-state
+functions are keyed by the unguessable state token.
 """
 
 from __future__ import annotations
@@ -81,9 +43,7 @@ _UNSET: Any = object()
 def timestamp(value: datetime | str | None) -> str | None:
     """A caller's moment as stored text.
 
-    Postgres read a zone-less value given to a ``timestamptz`` column in the
-    session zone, which is UTC on Supabase; this does the same rather than
-    refusing it.
+    A zone-less value is read as UTC rather than refused.
     """
     if value is None:
         return None
@@ -273,7 +233,7 @@ def get_all_day_settings(db: Database, user_id: str) -> dict[str, Any] | None:
 
 
 def upsert_calendar_settings(db: Database, user_id: str, fields: dict[str, Any]) -> None:
-    """PostgREST ``upsert``: insert with defaults, or update only the given columns.
+    """Insert with defaults, or update only the given columns.
 
     A column given as None is written as NULL (``update_calendar_settings``
     always passes ``target_calendar_id`` and ``default_invitees``, so passing

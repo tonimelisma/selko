@@ -118,7 +118,8 @@ Backend and web conventions that follow from these: `.claude/rules/backend.md`,
   `backend/tests/schema_domains.py` (CHECK domains pinned: never narrow one without checking its
   writers), `backend/tests/db/test_imported_fixture.py` (every migration applies to the imported
   database), `backend/tests/test_startup_footprint.py`, `backend/tests/test_logging.py` (ids, never
-  email content), `backend/tests/db/test_health.py`.
+  email content), `backend/tests/db/test_health.py`, `backend/tests/test_source_doc_citations.py`
+  (every document the code cites exists).
 - Production LLM failures also become anonymized regression eval fixtures under
   `backend/tests/eval/fixtures/` with hand-written expected output. Run that fixture before
   shipping; if the prompt changes, run the broader suite `docs/design/evals.md` requires.

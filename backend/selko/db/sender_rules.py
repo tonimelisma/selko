@@ -1,22 +1,15 @@
 """Sender rules: matching, "ignore sender", and deleting a rule.
 
-- `matching` is ``services/events.py:check_sender_rules``' two queries.
-- `ignore_sender_and_reject_pending` ports the Postgres function of that name
-  (docs/specs/sqlite-single-process/02-data-layer.md §2.5 #41, §5.6). The
-  Postgres version is broken whenever the sender has a pending change: it calls
-  ``reject_event_change_proposal`` with a 14th argument (a restore status) the
-  13-argument function no longer takes. This port implements the evident
-  intent -- record the rule, reject the sender's New-lane events, discard their
-  pending changes restoring the snapshot -- in one transaction, without the
-  obsolete argument (a pending proposal's event is ``active``, and rejecting the
-  proposal does not change that decision).
-- `delete_rule` carries the ``BEFORE DELETE`` trigger
-  ``reset_skipped_emails_for_sender_rule`` (§2.10 #58) as Python: removing an
-  ignore rule requeues the sender's mail skipped in the last 30 days, unless an
-  equivalent ignore rule remains.
+- `matching` finds the rules for a sender's address and domain.
+- `ignore_sender_and_reject_pending` records the rule, rejects the sender's
+  New-lane events and discards their pending changes, restoring each snapshot,
+  in one transaction (a pending proposal's event stays ``active``: rejecting
+  the proposal does not change that decision).
+- `delete_rule` requeues the sender's mail skipped in the last 30 days when an
+  ignore rule is removed, unless an equivalent ignore rule remains.
 
-``LIKE '%@' || domain`` keeps Postgres semantics (case-sensitive, ``%``/``_``
-wildcards) via `events.pg_like`; SQLite's ``LIKE`` folds ASCII case.
+``LIKE '%@' || domain`` is case-sensitive with ``%``/``_`` wildcards, via
+`events.pg_like`; SQLite's ``LIKE`` folds ASCII case.
 """
 
 from __future__ import annotations

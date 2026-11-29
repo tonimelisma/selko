@@ -1,23 +1,18 @@
 """Provider discovery, sync leases, ingestion items and folders.
 
-Ports of the Postgres functions in docs/specs/sqlite-single-process/02-data-layer.md
-§2.2 (8-18) and §2.11 (59), plus every table query the email-sync services
-and workers make today (§3.5, §3.6, the email-sync parts of §3.10/§3.13, and
-the email-sync asyncpg sites in §4).
-
-Postgres semantics kept on purpose:
+Owns ``email_sync_state``, ``email_sync_runs``, ``email_ingestion_items`` and
+``email_folders``: the work the email-sync services and workers claim, fence
+and finish (docs/design/workers.md).
 
 - ``now()`` is the transaction's ``tx.now``: a claim's returned
   ``lease_expires_at`` equals the stored one.
-- ``FOR UPDATE SKIP LOCKED`` is unnecessary: ``db.write()`` holds the only
-  write lock, so two claims can never take the same row.
-- Leases are fenced exactly as the plpgsql bodies fenced them (owner and,
-  where Postgres checked it, generation and expiry); a stale caller gets
-  ``False`` and changes nothing.
+- No row locking is needed: ``db.write()`` holds the only write lock, so two
+  claims can never take the same row.
+- Leases are fenced on owner and, where it matters, generation and expiry; a
+  stale caller gets ``False`` and changes nothing.
 - ``NULLS FIRST``/``LAST`` are written out, so ordering never depends on
   SQLite's default.
-- Backoff uses Postgres' arithmetic: ``power(2, n)::integer`` rounds half to
-  even, which Python's ``round`` also does.
+- Backoff is ``2 ** n`` rounded half to even, which Python's ``round`` does.
 """
 
 from __future__ import annotations
@@ -511,7 +506,7 @@ def folders_refreshed_at(db: Database, integration_id: str) -> str | None:
 
 
 def mark_folders_refreshed(db: Database, integration_id: str) -> bool:
-    """Stamp the hourly folder refresh (the PostgREST update set only this column)."""
+    """Stamp the hourly folder refresh; no other column changes."""
     with db.write() as tx:
         cur = tx.execute(
             "UPDATE email_sync_state SET folders_refreshed_at = ? WHERE integration_id = ?",
@@ -521,7 +516,7 @@ def mark_folders_refreshed(db: Database, integration_id: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Folders (§2.11 59, §3.5, §3.13, routes/integrations.py)
+# Folders (discovery, classification, the user's include/exclude)
 # ---------------------------------------------------------------------------
 
 
@@ -546,10 +541,10 @@ def folder_ids(db: Database, integration_id: str, provider: str, is_included: bo
 
 
 def upsert_folders(db: Database, integration_id: str, rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """PostgREST ``upsert(rows, on_conflict='integration_id,provider_folder_id')``.
+    """Upsert folders on ``(integration_id, provider_folder_id)``.
 
     Columns are the union of the rows' keys; a key missing from one row binds
-    NULL (supabase-py's ``default_to_null``). New rows get an id and
+    NULL. New rows get an id and
     ``discovered_at``; existing rows keep both.
     """
     integration_id = _id(integration_id)
@@ -626,7 +621,7 @@ def set_email_folder_preference(
 
 
 # ---------------------------------------------------------------------------
-# Integration reads the ingestion workers make (§3.6, §3.13)
+# Integration reads the ingestion workers make
 #
 # Operational incidents and the Graph failure ledger live in selko.db.ops.
 # ---------------------------------------------------------------------------

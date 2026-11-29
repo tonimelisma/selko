@@ -266,17 +266,16 @@ class EmailIngestionRepository:
 
     Every operation is one `selko.db.email_sync`/`emails`/`attachments`
     function run off the event loop (``Database.run``): one implementation per
-    operation. ``pg_pool`` keeps its historical name; it is the process
-    `selko.db.connection.Database`.
+    operation, on the process database.
     """
 
-    def __init__(self, config: Config, pg_pool):
+    def __init__(self, config: Config, db: Database):
         self.config = config
-        self.pg_pool = pg_pool
+        self.db = db
 
     async def _call(self, what: str, fn, *args: Any) -> Any:
         try:
-            return await self.pg_pool.run(fn, self.pg_pool, *args)
+            return await self.db.run(fn, self.db, *args)
         except Exception as exc:
             raise EmailIngestionError(f"Failed to {what}: {exc}") from exc
 

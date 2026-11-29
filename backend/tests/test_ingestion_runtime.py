@@ -194,7 +194,7 @@ def test_lifespan_runs_ingestion_in_process(tmp_path, mock_config):
 
     assert order == ["reset", "pool", "ingestion"], "leases must be released before any worker starts"
     pool_kwargs = pool_cls.call_args.kwargs
-    assert pool_kwargs["pg_pool"] is database
+    assert pool_kwargs["db"] is database
     assert pool_kwargs["work_listener"] is database.signals
     pool_cls.return_value.start.assert_awaited_once()
     start.assert_awaited_once()

@@ -19,7 +19,7 @@ from selko.services.attachments import (
     AttachmentTypeRejected,
     calculate_content_hash,
     download_gmail_attachment,
-    upload_to_storage,
+    store_attachment,
 )
 import selko.services.attachments as _attachments
 from selko.services.email_folders import upsert_discovered_folders
@@ -114,15 +114,13 @@ class EmailIngestionWorker:
         config: Config,
         worker_id: str,
         *,
-        pg_pool=None,
         work_listener=None,
         health_evaluator: EmailSyncHealthEvaluator | None = None,
     ):
         self.client = client
         self.config = config
         self.worker_id = worker_id
-        # pg_pool and client are the same process database; either may be passed.
-        self.repository = EmailIngestionRepository(config, pg_pool or client)
+        self.repository = EmailIngestionRepository(config, client)
         self._work_listener = work_listener
         self._health_evaluator = health_evaluator
         # C4: executor width, NOT poller count. One claim loop per type drains
@@ -902,7 +900,7 @@ class EmailIngestionWorker:
                 return "unsupported"
             data = base64.b64decode(descriptor.get("contentBytes") or "", validate=True)
         content_hash = calculate_content_hash(data)
-        storage_path = upload_to_storage(self.client, email["user_id"], attachment.get("filename") or "unnamed", data, mime, self.config.storage_bucket_attachments)
+        storage_path = store_attachment(email["user_id"], attachment.get("filename") or "unnamed", data, mime)
         db_attachments.store_result(
             self.client, attachment["id"], self.worker_id,
             storage_path=storage_path, content_hash=content_hash, size_bytes=len(data),

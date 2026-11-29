@@ -60,9 +60,9 @@ def fake_work_listener():
 
 
 @pytest.fixture
-def pool(fake_pg_pool, fake_work_listener):
+def pool(fake_db, fake_work_listener):
     """WorkerPool with small settings for testing."""
-    return WorkerPool(fake_pg_pool, fake_work_listener, idle_sleep_seconds=0.01, error_backoff_seconds=0.01)
+    return WorkerPool(fake_db, fake_work_listener, idle_sleep_seconds=0.01, error_backoff_seconds=0.01)
 
 
 # ===========================================================================
@@ -327,7 +327,7 @@ class TestSingleTransportWiring:
         """Rule 4 regression: one implementation per operation, no branches."""
         import re
 
-        banned = re.compile(r"_via_pool|if .*pg_pool is not None")
+        banned = re.compile(r"_via_pool|pg_pool")
         for path in _source_files():
             text = path.read_text()
             assert not banned.search(text), f"{path} still branches on transport"
@@ -378,8 +378,8 @@ class TestProcessIntegrationRecovery:
             result = await pool._process_integration_recovery(mock_client, "worker-1")
 
         assert result is True
-        claim.assert_awaited_once_with(pool.pg_pool, "worker-1", lock_seconds=120)
-        requeue.assert_awaited_once_with(pool.pg_pool, "recovery-1", "worker-1")
+        claim.assert_awaited_once_with(pool.db, "worker-1", lock_seconds=120)
+        requeue.assert_awaited_once_with(pool.db, "recovery-1", "worker-1")
         refresh.assert_not_called()
 
     @pytest.mark.asyncio
@@ -397,7 +397,7 @@ class TestProcessIntegrationRecovery:
             result = await pool._process_integration_recovery(mock_client, "worker-1")
 
         assert result is True
-        refresh.assert_awaited_once_with(pool.pg_pool)
+        refresh.assert_awaited_once_with(pool.db)
 
     @pytest.mark.asyncio
     async def test_lost_claim_is_not_treated_as_processed(self, pool, mock_config):
@@ -420,7 +420,7 @@ class TestProcessIntegrationRecovery:
             result = await pool._process_integration_recovery(mock_client, "worker-1")
 
         assert result is False
-        requeue.assert_awaited_once_with(pool.pg_pool, "recovery-1", "worker-1")
+        requeue.assert_awaited_once_with(pool.db, "recovery-1", "worker-1")
         refresh.assert_not_called()
 
     @pytest.mark.asyncio
@@ -694,10 +694,10 @@ class TestCalendarSyncWorker:
 
     @pytest.mark.asyncio
     async def test_worker_cancels_calendar_event_with_fenced_completion(
-        self, mock_config, fake_pg_pool, fake_work_listener
+        self, mock_config, fake_db, fake_work_listener
     ):
         """Cancellation uses provider delete and never the upsert path."""
-        pool = WorkerPool(fake_pg_pool, fake_work_listener)
+        pool = WorkerPool(fake_db, fake_work_listener)
         pool.config = mock_config
         mock_client = MagicMock()
         event = {
@@ -734,14 +734,14 @@ class TestCalendarSyncWorker:
             "u1", "calendar_syncs"
         )
         cancel.assert_awaited_once_with(mock_client, mock_config, event)
-        complete.assert_awaited_once_with(fake_pg_pool, event["calendar_work_lease"])
+        complete.assert_awaited_once_with(fake_db, event["calendar_work_lease"])
         sync.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_circuit_breaker_not_recorded_on_complete_failure(self, mock_config, fake_pg_pool, fake_work_listener):
+    async def test_circuit_breaker_not_recorded_on_complete_failure(self, mock_config, fake_db, fake_work_listener):
         """Circuit breaker should not record success if complete_*_processing raises."""
         # This test verifies B5: record_success must be AFTER complete_*_processing
-        pool = WorkerPool(fake_pg_pool, fake_work_listener, idle_sleep_seconds=0.01, error_backoff_seconds=0.01)
+        pool = WorkerPool(fake_db, fake_work_listener, idle_sleep_seconds=0.01, error_backoff_seconds=0.01)
         # The fix ensures record_success is the last statement, so if
         # complete_email_processing raises, record_success is never called.
         # This is a structural verification - the actual test is that the code ordering is correct.
@@ -764,9 +764,9 @@ class TestCalendarSyncWorker:
                 await sync_event(mock_client, mock_config, event)
 
     @pytest.mark.asyncio
-    async def test_worker_is_single_calendar_writer(self, mock_config, fake_pg_pool, fake_work_listener):
+    async def test_worker_is_single_calendar_writer(self, mock_config, fake_db, fake_work_listener):
         """A claimed event is quota-checked and written exactly once by its worker."""
-        pool = WorkerPool(fake_pg_pool, fake_work_listener)
+        pool = WorkerPool(fake_db, fake_work_listener)
         pool.config = mock_config
         mock_client = MagicMock()
         event = {
@@ -796,15 +796,15 @@ class TestCalendarSyncWorker:
         )
         sync.assert_awaited_once_with(mock_client, mock_config, event)
         complete.assert_awaited_once_with(
-            fake_pg_pool, event["calendar_work_lease"], "google-1"
+            fake_db, event["calendar_work_lease"], "google-1"
         )
 
     @pytest.mark.asyncio
     async def test_worker_defers_without_writing_when_calendar_quota_is_exhausted(
-        self, mock_config, fake_pg_pool, fake_work_listener
+        self, mock_config, fake_db, fake_work_listener
     ):
         """Quota denial releases the claim without consuming an attempt."""
-        pool = WorkerPool(fake_pg_pool, fake_work_listener)
+        pool = WorkerPool(fake_db, fake_work_listener)
         pool.config = mock_config
         mock_client = MagicMock()
         event = {
@@ -833,7 +833,7 @@ class TestCalendarSyncWorker:
             await pool._process_event_sync(mock_client, "worker-1", event)
 
         defer.assert_awaited_once_with(
-            fake_pg_pool,
+            fake_db,
             event["calendar_work_lease"],
             "2026-08-01T00:00:00+00:00",
         )
@@ -843,7 +843,7 @@ class TestCalendarSyncWorker:
     # Validates: SEL-351
     @pytest.mark.asyncio
     async def test_worker_parks_event_without_dead_lettering_on_oauth_failure(
-        self, mock_config, fake_pg_pool, fake_work_listener
+        self, mock_config, fake_db, fake_work_listener
     ):
         """An OAuth-blocked sync must not dead-letter the event or trip the
         shared google_calendar circuit breaker.
@@ -853,7 +853,7 @@ class TestCalendarSyncWorker:
         """
         from selko.services.calendars import CalendarAuthRequiredError
 
-        pool = WorkerPool(fake_pg_pool, fake_work_listener)
+        pool = WorkerPool(fake_db, fake_work_listener)
         pool.config = mock_config
         mock_client = MagicMock()
         event = {
@@ -883,7 +883,7 @@ class TestCalendarSyncWorker:
             await pool._process_event_sync(mock_client, "worker-1", event)
 
         park.assert_awaited_once_with(
-            fake_pg_pool,
+            fake_db,
             event["calendar_work_lease"],
             "oauth_required",
             "Google Calendar needs to be reconnected.",
@@ -894,12 +894,12 @@ class TestCalendarSyncWorker:
     # Validates: SEL-351
     @pytest.mark.asyncio
     async def test_worker_dead_letters_and_trips_circuit_on_provider_failure(
-        self, mock_config, fake_pg_pool, fake_work_listener
+        self, mock_config, fake_db, fake_work_listener
     ):
         """A non-OAuth failure keeps today's behavior: fail_event_sync and
         the shared circuit breaker both still fire.
         """
-        pool = WorkerPool(fake_pg_pool, fake_work_listener)
+        pool = WorkerPool(fake_db, fake_work_listener)
         pool.config = mock_config
         mock_client = MagicMock()
         event = {
@@ -926,7 +926,7 @@ class TestCalendarSyncWorker:
             await pool._process_event_sync(mock_client, "worker-1", event)
 
         fail.assert_awaited_once_with(
-            fake_pg_pool, event["calendar_work_lease"], "Calendar API down"
+            fake_db, event["calendar_work_lease"], "Calendar API down"
         )
         park.assert_not_awaited()
         cb.record_failure.assert_called_once_with("google_calendar")

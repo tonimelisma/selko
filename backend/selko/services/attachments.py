@@ -5,9 +5,8 @@ under the data directory, and managing attachment metadata with content
 deduplication.
 
 Files live at ``<attachments dir>/<storage_path>``, where ``storage_path``
-keeps the layout Supabase Storage used, ``{user_id}/{uuid12}_{filename}``, so
-the imported rows' paths stay valid (docs/specs/sqlite-single-process
-decision D8). Every write is atomic (temp file + rename), and a path that
+is ``{user_id}/{uuid12}_{filename}``, the layout of the imported rows' paths
+(ADR 0007). Every write is atomic (temp file + rename), and a path that
 would leave the attachments directory is refused.
 """
 
@@ -197,23 +196,19 @@ def download_gmail_attachment(
     )
 
 
-def upload_to_storage(
-    client: Database,
+def store_attachment(
     user_id: str,
     filename: str,
     data: bytes,
     mime_type: str,
-    bucket: str = "attachments",
 ) -> str:
     """Store attachment bytes as a file under the attachments directory.
 
     Args:
-        client: The process database (unused; kept for the call sites).
         user_id: User UUID for path namespacing.
         filename: Original filename.
         data: File bytes.
         mime_type: MIME type; a type outside the accept-set is refused.
-        bucket: Historical bucket name (unused).
 
     Returns:
         Storage path (e.g., "{user_id}/{uuid}_{filename}").
@@ -224,9 +219,9 @@ def upload_to_storage(
     """
     if not is_supported_attachment_type(mime_type):
         # Permanent for this type: the worker finishes the row `unsupported`.
-        raise AttachmentTypeRejected(f"Storage rejected content type {mime_type!r}")
+        raise AttachmentTypeRejected(f"Selko does not store content type {mime_type!r}")
     # Unique filename under the user's directory, URL-safe ASCII: the layout
-    # Supabase Storage required, kept so imported paths stay valid (D8). The
+    # of the imported rows' paths (ADR 0007). The
     # result never contains '/' or '..', so it stays inside the user's directory.
     import re as _re
     import unicodedata as _ud

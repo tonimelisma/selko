@@ -1,4 +1,4 @@
-"""GET /live: live invalidation hints over server-sent events (03-api-auth-web.md §C).
+"""GET /live: live invalidation hints over server-sent events (docs/design/client-api.md).
 
 The web app reads this with a streaming ``fetch`` and its normal Bearer token
 (no token in a URL). Each message tells the client which resource changed; the

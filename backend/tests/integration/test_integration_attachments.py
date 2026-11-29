@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from selko.db.runtime import attachments_dir, use_database
-from selko.services.attachments import read_attachment_file, upload_to_storage
+from selko.services.attachments import read_attachment_file, store_attachment
 
 
 @pytest.fixture
@@ -25,7 +25,6 @@ def store(db):
 @pytest.fixture
 def config():
     cfg = MagicMock()
-    cfg.storage_bucket_attachments = "attachments"
     cfg.max_attachment_size = 10 * 1024 * 1024
     return cfg
 
@@ -44,9 +43,9 @@ SAMPLE = b"This is sample attachment content for testing purposes."
 @pytest.mark.integration
 class TestAttachmentStorage:
     # Validates: SEL-081
-    def test_upload_to_storage(self, store, owned_email):
+    def test_store_attachment(self, store, owned_email):
         user, _ = owned_email
-        path = upload_to_storage(store, user, "test_document.txt", SAMPLE, "text/plain")
+        path = store_attachment(user, "test_document.txt", SAMPLE, "text/plain")
 
         assert path.startswith(f"{user}/")
         assert path.endswith("_test_document.txt")
@@ -56,7 +55,7 @@ class TestAttachmentStorage:
     def test_upload_with_special_filename(self, store, owned_email):
         """Non-ASCII and unsafe characters become a URL-safe name that stays in the user's directory."""
         user, _ = owned_email
-        path = upload_to_storage(store, user, "Beslut om klagomål (1049457).pdf", b"%PDF", "application/pdf")
+        path = store_attachment(user, "Beslut om klagomål (1049457).pdf", b"%PDF", "application/pdf")
 
         name = path.split("/", 1)[1]
         assert name.endswith("_Beslut_om_klagomal_1049457_.pdf")

@@ -73,7 +73,7 @@ def test_one_invalidation_per_resource_per_transaction(db, factory):
 def test_missed_wakeup_costs_latency_not_work(db, factory, mock_config):
     """With the wake-up dropped, the claim loop's floor still claims the row."""
     config = replace(mock_config, email_worker_idle_base_seconds=0.05, email_worker_idle_max_seconds=0.05)
-    worker = EmailIngestionWorker(db, config, "acquirer", pg_pool=db, work_listener=db.signals)
+    worker = EmailIngestionWorker(db, config, "acquirer", work_listener=db.signals)
     claimed: list[str] = []
     repository = EmailIngestionRepository(config, db)
 
