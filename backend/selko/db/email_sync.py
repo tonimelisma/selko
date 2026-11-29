@@ -18,7 +18,7 @@ and finish (docs/design/workers.md).
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from selko.db import codec, errors
@@ -273,8 +273,13 @@ def upsert_discovered_email_items(
     items: Iterable[dict[str, Any]] | None,
     cursor: str | None = None,
     folder_id: str | None = None,
+    folder_cursors: Mapping[str, str] | None = None,
 ) -> dict[str, int]:
     """Persist one provider page of message identities, then its cursor (13).
+
+    ``folder_cursors`` (folder row id -> delta link) stores, in the same
+    transaction, the links of folders whose pages were empty: an idle Outlook
+    pass writes them all at once instead of one transaction per folder.
 
     Returns ``{"items_inserted", "items_existing", "provider_ids_seen"}``.
     """
@@ -353,6 +358,11 @@ def upsert_discovered_email_items(
             tx.execute(
                 "UPDATE email_folders SET sync_cursor = ?, updated_at = ? WHERE id = ? AND integration_id = ?",
                 (cursor, tx.now_text, folder_id, integration_id),
+            )
+        for other_folder, other_cursor in (folder_cursors or {}).items():
+            tx.execute(
+                "UPDATE email_folders SET sync_cursor = ?, updated_at = ? WHERE id = ? AND integration_id = ?",
+                (other_cursor, tx.now_text, _id(other_folder), integration_id),
             )
         return {"items_inserted": inserted, "items_existing": already, "provider_ids_seen": seen}
 

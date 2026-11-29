@@ -2,12 +2,11 @@
 
 import logging
 from dataclasses import dataclass
-from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
 from selko.api.schemas.common import ErrorCode, error_detail
-from selko.config import Config, load_config
+from selko.config import Config, get_config
 from selko.db.connection import Database
 from selko.db.runtime import get_database
 from selko.services import accounts
@@ -29,12 +28,6 @@ class CurrentUser:
     email: str | None
     token: str
     session_id: str | None = None
-
-
-@lru_cache
-def get_config() -> Config:
-    """Load configuration (cached for performance)."""
-    return load_config()
 
 
 def token_keys(config: Config) -> accounts.TokenKeys:

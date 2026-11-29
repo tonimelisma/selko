@@ -547,7 +547,13 @@ The v2 migration adds the following service-owned operational boundary:
 | `graph_api_failures` | Redacted Microsoft Graph correlation and retry ledger |
 
 `attachments.ingestion_status`, attempts, retry, and lease columns make
-attachment storage independent from provider discovery. Existing stored
+attachment storage independent from provider discovery.
+
+Dead letters have partial indexes of their own, normally empty
+(`email_ingestion_items_dead_letter_idx` on `integration_id`,
+`attachments_dead_letter_idx` on `email_id`, migration 0005): the health
+roll-up and the incident evaluation look for them on every `/health` and after
+every sync, and without them each look read both tables whole. Existing stored
 attachments are marked `stored`; no existing rows are deleted. The safe
 `email_sync_health` view exposes only user-scoped health fields and excludes
 leases, tokens, raw error detail, and provider cursors.
@@ -609,8 +615,8 @@ Migrations live in `backend/selko/db/migrations/NNNN_name.sql` and are applied
 by `selko.db.migrate` whenever the process opens the database (or by
 `python -m selko.admin migrate`): each runs once, recorded with its hash in
 `schema_migrations` (an edited, already-applied file is refused), after a
-`VACUUM INTO` backup in `<SELKO_DATA_DIR>/backups/`, with foreign keys checked
-before commit. Every database test applies them all to a fresh file.
+paced backup-API copy in `<SELKO_DATA_DIR>/backups/` (`selko.db.migrate.backup_copy`),
+with foreign keys checked before commit. Every database test applies them all to a fresh file.
 
 The database the one-time importer made from the earlier hosted database is kept as the
 fixture `backend/tests/fixtures/imported_from_postgres.sql`; every migration must still apply

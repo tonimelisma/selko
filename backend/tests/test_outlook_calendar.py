@@ -467,7 +467,7 @@ def test_an_outlook_adapter_requires_a_calendar_grant(db, factory):
             "selko.services.integrations.get_provider_integration",
             return_value={"id": "i", "status": "active", "scopes": ["Mail.Read"]},
         ),
-        patch("selko.config.load_config", return_value=MagicMock()),
+        patch("selko.config.get_config", return_value=MagicMock()),
         pytest.raises(calendars.CalendarAuthRequiredError) as raised,
     ):
         calendars.calendar_adapter(db, user_id, "outlook")

@@ -14,6 +14,7 @@ from selko.db import datalock
 from selko.db.bus import Bus, WorkSignals
 from selko.db.connection import Database
 from selko.db.migrate import migrate
+from selko.services import startup_timing
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +41,12 @@ def open_database(data_dir: Path | str, *, owner: str | None = None) -> Database
     if owner is not None:
         _lock = datalock.acquire(data_dir, owner)
     (data_dir / ATTACHMENTS_DIR).mkdir(exist_ok=True)
-    applied = migrate(path)
+    with startup_timing.phase("migrations"):  # the backup copy before them included
+        applied = migrate(path)
     if applied:
         logger.info("database migrated: %s", ", ".join(applied))
-    _database = Database(path, bus=Bus(), signals=WorkSignals())
+    with startup_timing.phase("database"):
+        _database = Database(path, bus=Bus(), signals=WorkSignals())
     return _database
 
 

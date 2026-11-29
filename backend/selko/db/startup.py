@@ -6,6 +6,11 @@ so no worker can take a lease that the reset would then clear.
 
 Generations (``lock_generation``, ``lease_generation``, ``generation``) are not
 reset: monotonic generations keep every fence valid.
+
+Each update repeats its claim index's IN list before ``= 'processing'``: SQLite
+uses a partial index only when the query restates the index's own terms, and
+without it every start read the whole of three growing tables
+(backend/tests/db/test_idle_query_plans.py).
 """
 
 from __future__ import annotations
@@ -25,17 +30,21 @@ def reset_leases_at_startup(db: Database) -> dict[str, int]:
             # As claim-time recovery does: attempts unchanged.
             "calendar_work_items": tx.execute(
                 "UPDATE calendar_work_items SET status = 'pending', locked_by = NULL,"
-                " locked_until = NULL, updated_at = ? WHERE status = 'processing'",
+                " locked_until = NULL, updated_at = ?"
+                " WHERE status IN ('pending', 'processing') AND status = 'processing'",
                 (now,),
             ).rowcount,
             "email_ingestion_items": tx.execute(
                 "UPDATE email_ingestion_items SET acquisition_status = 'retry', lease_owner = NULL,"
-                " lease_expires_at = NULL, updated_at = ? WHERE acquisition_status = 'processing'",
+                " lease_expires_at = NULL, updated_at = ?"
+                " WHERE acquisition_status IN ('pending', 'retry', 'processing')"
+                " AND acquisition_status = 'processing'",
                 (now,),
             ).rowcount,
             "attachments": tx.execute(
                 "UPDATE attachments SET ingestion_status = 'retry', locked_by = NULL,"
-                " locked_until = NULL WHERE ingestion_status = 'processing'",
+                " locked_until = NULL"
+                " WHERE ingestion_status IN ('pending', 'retry', 'processing') AND ingestion_status = 'processing'",
             ).rowcount,
             "integration_recoveries": tx.execute(
                 "UPDATE integration_recoveries SET status = 'pending', locked_by = NULL,"

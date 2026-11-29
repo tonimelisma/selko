@@ -67,6 +67,11 @@ USER 10001:10001
 WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+# The check asks /health/live, which reads no database page, through bash's
+# /dev/tcp: no Python interpreter to start. A Python start (urllib alone pulls
+# in dozens of modules) took 10-25 s on a disk busy with other services, past
+# the old 5 s timeout, so Docker called a serving Selko unhealthy for hours.
+# The start period covers a start that copies the database before migrating.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8000 && printf 'GET /health/live HTTP/1.0\\r\\n\\r\\n' >&3 && read -r -t 9 line <&3 && [[ $line == *' 200 '* ]]"]
 CMD ["uvicorn", "selko.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-server-header", "--proxy-headers", "--forwarded-allow-ips", "*"]

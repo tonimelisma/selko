@@ -38,6 +38,11 @@ HEALTH_KEYS = (
 
 EMAIL_SYNC_INCIDENT_PREFIX = "email-sync:"
 
+# Every count reads through an index (backend/tests/db/test_idle_query_plans.py):
+# this runs on every /health. A partial index serves a query only when the
+# query's WHERE repeats the index's own terms, hence items_acquiring's
+# redundant IN list (the claim index's predicate) before its own.
+
 _HEALTH_SQL = f"""
 SELECT
     (SELECT count(*) FROM emails e WHERE {CLAIMABLE_EMAIL_PREDICATE}) AS ready_emails,
@@ -57,7 +62,8 @@ SELECT
         WHERE acquisition_status IN ('pending', 'retry', 'processing')) AS items_pending,
     (SELECT count(*) FROM attachments WHERE ingestion_status = 'dead_letter') AS attachments_dead_letter,
     (SELECT count(*) FROM email_ingestion_items
-        WHERE acquisition_status = 'processing' AND lease_expires_at > :now) AS items_acquiring,
+        WHERE acquisition_status IN ('pending', 'retry', 'processing')
+          AND acquisition_status = 'processing' AND lease_expires_at > :now) AS items_acquiring,
     (SELECT min(COALESCE(i.next_retry_at, i.created_at)) FROM email_ingestion_items i
         WHERE {CLAIMABLE_INGESTION_ITEM_PREDICATE}) AS oldest_claimable_item_at,
     (SELECT count(*) FROM email_sync_state s JOIN integrations i ON i.id = s.integration_id

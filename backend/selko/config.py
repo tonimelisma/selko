@@ -4,14 +4,18 @@ Loads environment-specific settings from .env files (local development) or
 environment variables (CI/CD). Supports development, staging, and production.
 """
 
+import functools
 import logging
 import os
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
 from dotenv import dotenv_values
+
+from selko.services import startup_timing
 
 logger = logging.getLogger(__name__)
 
@@ -429,6 +433,25 @@ def _resolve_fallback_route(
     return fallback_provider, fallback_model
 
 
+@functools.cache
+def get_config() -> Config:
+    """The process's configuration: built once by :func:`load_config`, then kept.
+
+    Every running component reads this one. The environment does not change
+    under a running process, and building it reads the env file, asks Key
+    Vault for what is missing and logs: once per request (twice for
+    ``/health``) and once per mail sync, that was a steady cost and noise in
+    the logs. ``get_config.cache_clear()`` forgets it (tests).
+    """
+    started = time.monotonic()
+    config = load_config()
+    startup_timing.record("settings", time.monotonic() - started - _last_key_vault_seconds)
+    return config
+
+
+_last_key_vault_seconds = 0.0
+
+
 def load_config(env_override: Optional[str] = None) -> Config:
     """Load configuration from environment variables or .env file.
 
@@ -475,8 +498,12 @@ def load_config(env_override: Optional[str] = None) -> Config:
     # Vault (selko.keyvault); a set variable always wins.
     from selko import keyvault
 
+    global _last_key_vault_seconds
+    started = time.monotonic()
     for key, value in keyvault.fetch_missing(keyvault.missing_names(values), values.get).items():
         values.setdefault(key, value)
+    _last_key_vault_seconds = time.monotonic() - started
+    startup_timing.record("key_vault", _last_key_vault_seconds)
     getenv = values.get
 
     # Get required variables

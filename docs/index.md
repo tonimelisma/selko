@@ -15,7 +15,7 @@ What Selko does today, as EARS sentences with `SEL-NNN` IDs, each verified by ta
 - [Calendar delivery (SEL-300..399)](requirements/calendar.md)
 - [Accounts, ownership and integrations (SEL-400..499)](requirements/accounts.md)
 - [Web app (SEL-500..599)](requirements/web.md)
-- [Platform and operations (SEL-600..699)](requirements/operations.md)
+- [Platform and operations (SEL-600..699, SEL-800..)](requirements/operations.md)
 - [Privacy and secrets (SEL-700..799)](requirements/privacy.md)
 
 ## Design

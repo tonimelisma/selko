@@ -175,7 +175,7 @@ def test_lifespan_runs_ingestion_in_process(tmp_path, mock_config):
         return real_reset(database)
 
     async def scenario():
-        with patch("selko.api.app.load_config", return_value=config), \
+        with patch("selko.api.app.get_config", return_value=config), \
              patch("selko.api.app.start_memory_monitor", return_value=None), \
              patch("selko.db.startup.reset_leases_at_startup", side_effect=recording_reset), \
              patch("selko.api.app.WorkerPool") as pool_cls, \
@@ -226,7 +226,7 @@ def test_lifespan_recovers_stale_integration_recoveries_on_startup(tmp_path, moc
     db_runtime.close_database()
 
     async def scenario():
-        with patch("selko.api.app.load_config", return_value=config), \
+        with patch("selko.api.app.get_config", return_value=config), \
              patch("selko.api.app.start_memory_monitor", return_value=None), \
              patch("selko.api.app.WorkerPool") as pool_cls, \
              patch("selko.workers.ingestion_runtime.IngestionRuntime.start", new=AsyncMock()), \
@@ -254,7 +254,7 @@ def test_lifespan_starts_nothing_when_background_processing_is_off(tmp_path, moc
     config = _lifespan_config(mock_config, enable_background_processing=False, data_dir=str(tmp_path))
 
     async def scenario():
-        with patch("selko.api.app.load_config", return_value=config), \
+        with patch("selko.api.app.get_config", return_value=config), \
              patch("selko.api.app.start_memory_monitor", return_value=None), \
              patch("selko.api.app.WorkerPool") as pool_cls, \
              patch("selko.workers.ingestion_runtime.IngestionRuntime.start", new=AsyncMock()) as start:

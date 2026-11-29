@@ -1,8 +1,10 @@
-"""Process memory instrumentation for diagnosing leaks in production.
+"""Process memory and I/O instrumentation, one set of lines per interval.
 
 Logs a compact one-line memory summary (RSS, file descriptors, threads,
-GC-tracked objects) at a fixed interval so Render logs show how memory
-evolves between OOM restarts. When tracemalloc mode is enabled, also logs
+GC-tracked objects), the process's disk I/O counters with their change since
+the previous line (``/proc/self/io``), and the database's own counters for the
+interval by label (``selko.db.stats``), so the logs show how memory and disk
+reads evolve. When tracemalloc mode is enabled, also logs
 the top allocation sites that grew since the previous interval, which
 attributes a leak to specific file:line locations.
 
@@ -18,6 +20,8 @@ import sys
 import threading
 import tracemalloc
 from typing import Optional
+
+from selko.db import stats as db_stats
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +95,45 @@ def format_memory_stats(stats: dict) -> str:
     )
 
 
+IO_FIELDS = ("rchar", "read_bytes", "write_bytes", "syscr")
+
+
+def sample_io_stats(path: str = "/proc/self/io") -> Optional[dict]:
+    """The process's cumulative I/O counters, or None where /proc has none.
+
+    ``read_bytes``/``write_bytes`` are what reached the block device;
+    ``rchar`` is every byte read through read() (the kernel's file cache
+    included), ``syscr`` the number of those calls.
+    """
+    try:
+        with open(path, encoding="ascii") as f:
+            values = dict(line.split(":", 1) for line in f if ":" in line)
+        return {key: int(values[key]) for key in IO_FIELDS}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def format_io_stats(current: Optional[dict], previous: Optional[dict]) -> str:
+    """One line: cumulative read and write bytes and the change since the last line."""
+    if current is None:
+        return "io: unavailable"
+    delta = {k: current[k] - previous[k] for k in IO_FIELDS} if previous else None
+
+    def kib(value: int) -> str:
+        return f"{value / 1024:.0f}"
+
+    line = (
+        f"io: read_bytes={current['read_bytes']} write_bytes={current['write_bytes']}"
+        f" rchar={current['rchar']}"
+    )
+    if delta is not None:
+        line += (
+            f" read_kib_delta={kib(delta['read_bytes'])} write_kib_delta={kib(delta['write_bytes'])}"
+            f" rchar_kib_delta={kib(delta['rchar'])} syscr_delta={delta['syscr']}"
+        )
+    return line
+
+
 def format_tracemalloc_diff(
     snapshot: tracemalloc.Snapshot,
     previous: Optional[tracemalloc.Snapshot],
@@ -140,10 +183,18 @@ async def run_memory_monitor(
         logger.info("tracemalloc enabled (%d frames per allocation)", TRACEMALLOC_FRAMES)
 
     previous_snapshot: Optional[tracemalloc.Snapshot] = None
+    previous_io: Optional[dict] = None
 
     while True:
         try:
             logger.info(format_memory_stats(sample_memory_stats()))
+            current_io = sample_io_stats()
+            logger.info(format_io_stats(current_io, previous_io))
+            previous_io = current_io
+            logger.info(db_stats.format_minute(db_stats.take_minute()))
+            suppressed = db_stats.slow_log.take_suppressed()
+            if suppressed:
+                logger.info("slow_statement lines suppressed by the rate limit: %d", suppressed)
 
             if tracemalloc_enabled:
                 snapshot = tracemalloc.take_snapshot()

@@ -684,8 +684,7 @@ def test_outlook_deleted_folder_is_removed_without_blocking_later_folders(db, fa
     assert changes.call_count == 2, "the second folder must still be polled"
     remaining = {row["provider_folder_id"] for row in es.folders_for_integration(db, claim.integration_id)}
     assert remaining == {"current"}
-    assert upsert.call_args.kwargs["folder_id"] == rows["current"]
-    assert upsert.call_args.kwargs["cursor"] == "cursor-current"
+    assert upsert.call_args.kwargs["folder_cursors"] == {rows["current"]: "cursor-current"}
 
 
 def _gmail_integration(db, factory, mock_config, cursor: str | None = "history-cursor",
@@ -1506,3 +1505,32 @@ def test_every_concurrency_knob_is_read_by_a_worker():
         "worker_calendar_sync_concurrency",
     ):
         assert knob in source, f"{knob} is not read by any worker"
+
+
+# Validates: SEL-801
+def test_an_idle_outlook_pass_costs_a_few_transactions_not_two_per_folder(db, factory, mock_config):
+    """Nothing changed in 30 folders: their new delta links are stored in one write.
+
+    Each folder used to cost a heartbeat and an empty page write, 2 write
+    transactions a folder (84 for production's mailbox, every minute); under a
+    busy disk every one of them waits on the pages it touches.
+    """
+    from selko.db import stats as db_stats
+
+    folder_ids = [f"folder-{n}" for n in range(30)]
+    claim, rows = _outlook_with_folders(db, factory, mock_config, folder_ids)
+    # Half the folders already hold the link Graph answers again: nothing to write for them.
+    for pid in folder_ids[:15]:
+        _set(db, "email_folders", "id", rows[pid], sync_cursor=f"link-{pid}")
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
+
+    def changes(_token, cursor, *, folder_id, **_kwargs):
+        return [], f"link-{folder_id}"
+
+    with db_stats.measure("test") as counters, \
+         patch("selko.workers.email_ingestion.fetch_message_changes", side_effect=changes):
+        _run_with(_outlook_patches(), lambda: worker._discover_outlook(claim))
+
+    stored = {r["provider_folder_id"]: r["sync_cursor"] for r in es.folders_for_integration(db, claim.integration_id)}
+    assert stored == {pid: f"link-{pid}" for pid in folder_ids}
+    assert counters.blocks <= 8, f"{counters.blocks} database blocks for an idle pass over 30 folders"

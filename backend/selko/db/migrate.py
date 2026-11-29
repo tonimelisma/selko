@@ -6,9 +6,11 @@ order, each in its own transaction, and recorded with their SHA-256 in
 
 - An applied migration whose file has changed since is refused: the database
   and the code would disagree about the schema, silently.
-- Before the first pending migration, the database is copied with
-  ``VACUUM INTO`` to ``<data dir>/backups/pre-<NNNN>.db`` -- a consistent copy
-  to go back to if the new version has to be rolled back.
+- Before the first pending migration, the database is copied to
+  ``<data dir>/backups/pre-<NNNN>.db`` with SQLite's online backup API
+  (:func:`backup_copy`) -- a consistent copy to go back to if the new version
+  has to be rolled back (the previous image refuses a database with a
+  migration it does not know, so the copy is what a rollback starts from).
 - A migration that fails rolls back whole; the error propagates and the process
   must not start serving (the previous image keeps running).
 """
@@ -29,10 +31,92 @@ logger = logging.getLogger(__name__)
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 _BACKUP = re.compile(r"^pre-(\d{4})\.db$")
-# Each migration first copies the whole database (VACUUM INTO), ~300 MB in
-# production, and nothing removed the old copies. Keep the newest few: the one
-# taken before the latest migration, and one before that.
+# Each migration first copies the whole database, ~300 MB in production, and
+# nothing removed the old copies. Keep the newest few: the one taken before the
+# latest migration, and one before that.
 BACKUPS_KEPT = 2
+
+# The copy before a migration reads the whole database in page order, BACKUP_STEP_PAGES
+# pages a step, at most BACKUP_MAX_MIB_PER_SECOND (SELKO_BACKUP_MAX_MIB_PER_SECOND):
+# a paced sequential read the disk can serve alongside the host's other services,
+# where VACUUM INTO read it in b-tree order and rebuilt every table and index
+# first, in one burst of random reads. A release that migrated on 2026-11-29 did
+# not answer /health inside the server's 180 s and was rolled back. At the
+# default 16 MiB/s a 300 MB database copies in about 20 s; the copy logs its
+# progress, and its duration is the ``migrations`` startup phase.
+BACKUP_STEP_PAGES = 256
+DEFAULT_BACKUP_MAX_MIB_PER_SECOND = 16.0
+BACKUP_PROGRESS_LOG_SECONDS = 10.0
+
+
+def _backup_rate_setting() -> float:
+    import os
+
+    try:
+        return max(float(os.environ.get("SELKO_BACKUP_MAX_MIB_PER_SECOND", DEFAULT_BACKUP_MAX_MIB_PER_SECOND)), 0.0)
+    except ValueError:
+        return DEFAULT_BACKUP_MAX_MIB_PER_SECOND
+
+
+def backup_copy(
+    conn: sqlite3.Connection,
+    target: Path,
+    *,
+    max_mib_per_second: float | None = None,
+    step_pages: int = BACKUP_STEP_PAGES,
+    sleep=None,
+    clock=None,
+) -> dict[str, float]:
+    """Copy the open database to ``target`` with the backup API, paced.
+
+    ``max_mib_per_second`` 0 copies unpaced. Writes to a temporary name and
+    renames it into place when complete, so ``target`` is never a partial
+    copy. Returns ``{"mib", "seconds"}``.
+    """
+    import os
+    import time
+
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    rate = _backup_rate_setting() if max_mib_per_second is None else max_mib_per_second
+    page_size = int(conn.execute("PRAGMA page_size").fetchone()[0])
+    partial = target.with_name(target.name + ".partial")
+    for stale in (partial, target):
+        if stale.exists():
+            stale.unlink()
+    started = last_log = clock()
+    copied_pages = 0
+
+    def progress(_status: int, remaining: int, total: int) -> None:
+        nonlocal copied_pages, last_log
+        copied_pages = total - remaining
+        now = clock()
+        if rate > 0:
+            due = started + copied_pages * page_size / (rate * 1024 * 1024)
+            if due > now:
+                sleep(due - now)
+                now = clock()
+        if now - last_log >= BACKUP_PROGRESS_LOG_SECONDS and remaining:
+            last_log = now
+            logger.info(
+                "migrate: backup %d of %d MiB (%.0f s)",
+                copied_pages * page_size // 2**20, total * page_size // 2**20, now - started,
+            )
+
+    destination = sqlite3.connect(str(partial))
+    try:
+        conn.backup(destination, pages=max(int(step_pages), 1), progress=progress)
+    finally:
+        destination.close()
+    os.chmod(partial, 0o600)
+    partial.replace(target)
+    seconds = clock() - started
+    mib = target.stat().st_size / 2**20
+    logger.info(
+        "migrate: copied the database to %s before migrating (%.0f MiB in %.1f s, cap %s MiB/s)",
+        target, mib, seconds, f"{rate:g}" if rate > 0 else "none",
+    )
+    return {"mib": mib, "seconds": seconds}
 
 
 class MigrationError(RuntimeError):
@@ -186,10 +270,7 @@ def migrate(
             backup_dir = backup_dir or db_path.parent / "backups"
             backup_dir.mkdir(parents=True, exist_ok=True)
             target = backup_dir / f"pre-{pending[0].version:04d}.db"
-            if target.exists():
-                target.unlink()
-            conn.execute("VACUUM INTO ?", (str(target),))
-            logger.info("migrate: copied the database to %s before migrating", target)
+            backup_copy(conn, target)
         names: list[str] = []
         for migration in pending:
             try:

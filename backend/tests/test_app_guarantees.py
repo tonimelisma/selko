@@ -60,7 +60,7 @@ def test_a_short_signing_secret_refuses_the_start_before_the_database_opens(tmp_
     config = Config(environment="development", data_dir=str(tmp_path), jwt_secret="too-short")
 
     async def start():
-        with patch("selko.api.app.load_config", return_value=config):
+        with patch("selko.api.app.get_config", return_value=config):
             async with lifespan(MagicMock()):
                 pass
 

@@ -34,7 +34,7 @@ def _source_files() -> list[Path]:
 
 @pytest.fixture
 def mock_config():
-    """Mock Config returned by load_config."""
+    """Mock Config returned by get_config."""
     cfg = MagicMock()
     cfg.supabase_service_role_key = "test-service-key"
     cfg.event_sync_timeout = 120
@@ -76,7 +76,7 @@ class TestWorkerPoolLifecycle:
     @pytest.mark.asyncio
     async def test_start_sets_running(self, pool, mock_config):
         """start() sets running=True and creates one scheduler task (arch A)."""
-        with patch("selko.workers.pool.load_config", return_value=mock_config):
+        with patch("selko.workers.pool.get_config", return_value=mock_config):
             # Patch the scheduler to avoid real looping
             pool._scheduler_loop = AsyncMock()
             await pool.start()
@@ -88,7 +88,7 @@ class TestWorkerPoolLifecycle:
     @pytest.mark.asyncio
     async def test_stop_clears_tasks(self, pool, mock_config):
         """stop() sets running=False and clears task list."""
-        with patch("selko.workers.pool.load_config", return_value=mock_config):
+        with patch("selko.workers.pool.get_config", return_value=mock_config):
             pool._scheduler_loop = AsyncMock()
             await pool.start()
             await pool.stop()
@@ -99,7 +99,7 @@ class TestWorkerPoolLifecycle:
     @pytest.mark.asyncio
     async def test_double_start_is_noop(self, pool, mock_config):
         """Calling start() twice doesn't create extra tasks."""
-        with patch("selko.workers.pool.load_config", return_value=mock_config):
+        with patch("selko.workers.pool.get_config", return_value=mock_config):
             pool._scheduler_loop = AsyncMock()
             await pool.start()
             await pool.start()  # second call — should warn and return
@@ -124,7 +124,7 @@ class TestWorkerPoolLifecycle:
         """Egress inc 5: nudge wakes the scheduler's idle wait immediately."""
         pool.config = mock_config
         pool.config.worker_idle_max_seconds = 30
-        with patch("selko.workers.pool.load_config", return_value=mock_config):
+        with patch("selko.workers.pool.get_config", return_value=mock_config):
             pool._scheduler_loop = AsyncMock()
             await pool.start()
             # Scheduler is mocked, so verify nudge sets the event
@@ -162,7 +162,7 @@ class TestWorkerPoolLifecycle:
 
         pool._process_any_work = AsyncMock(side_effect=fake_process)
         # Patch client to avoid real Supabase
-        with patch("selko.workers.pool.load_config", return_value=mock_config):
+        with patch("selko.workers.pool.get_config", return_value=mock_config):
             await pool.start()
             # Let scheduler drain a couple cycles
             await asyncio.sleep(0.2)
@@ -527,7 +527,7 @@ class TestServiceClientReuse:
         """start() drops any cached client so a restart uses fresh config."""
         pool._client = MagicMock()
 
-        with patch("selko.workers.pool.load_config", return_value=mock_config):
+        with patch("selko.workers.pool.get_config", return_value=mock_config):
             pool._scheduler_loop = AsyncMock()
             await pool.start()
 

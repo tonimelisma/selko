@@ -86,9 +86,22 @@ argument is `GIT_COMMIT_SHA` (plus `BASE_REGISTRY` for the base images).
 
 Migrations live in `backend/selko/db/migrations/` and apply when the process opens the
 database (`selko.db.runtime.open_database`), before it serves: a hash-checked ledger
-(`schema_migrations`), a `VACUUM INTO` backup in `<data>/backups/` before each, foreign keys
-checked before commit. Schema and code therefore always ship together, in one image.
-`python -m selko.admin migrate` applies them without starting the server.
+(`schema_migrations`), a backup in `<data>/backups/` before each (SQLite's backup API, page
+order, paced to SELKO_BACKUP_MAX_MIB_PER_SECOND, default 16), foreign keys checked before
+commit. Schema and code therefore always ship together, in one image.
+`python -m selko.admin migrate` applies them without starting the server. A release that
+migrates must still answer `/health` inside the server's 180 s: the `startup_phases` log line
+says where the start spent its time (`migrations_s` includes the copy).
+
+## Health check
+
+The image's `HEALTHCHECK` asks `GET /health/live` every 30 s through bash's `/dev/tcp` (10 s
+timeout, 180 s start period). The endpoint reads no database page and the check starts no
+Python: the previous check started an interpreter (urllib alone imports dozens of modules) that
+took 10-25 s on a disk busy with the host's other services, past its 5 s timeout, so Docker
+called a serving Selko unhealthy for hours. `/health` stays the full roll-up the release health
+job and `scripts/check-production-health.sh` read. `scripts/image-check.sh` runs the image's
+own check command in the container and waits for Docker to report the container healthy.
 
 ## Checking CI
 

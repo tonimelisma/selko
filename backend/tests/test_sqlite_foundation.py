@@ -136,7 +136,7 @@ def test_retiring_event_repair_audit_keeps_its_rows(tmp_path):
     path = tmp_path / "selko.db"
     _schema_3_with_audit_rows(path, tmp_path, 1)
 
-    assert migrate(path) == ["0004_retire_event_repair_audit.sql"]
+    assert migrate(path)[:1] == ["0004_retire_event_repair_audit.sql"]
 
     conn = sqlite3.connect(path)
     assert "event_repair_audit" not in _tables(conn)
@@ -174,7 +174,7 @@ def test_a_database_that_applied_the_withdrawn_drop_migrates_to_the_replacement(
     migrate(path, _withdrawn_chain(tmp_path))
     assert "event_repair_audit" not in _tables(sqlite3.connect(path))
 
-    assert migrate(path) == ["0004_retire_event_repair_audit.sql"]
+    assert migrate(path)[:1] == ["0004_retire_event_repair_audit.sql"]
 
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT name FROM schema_migrations WHERE version = 4").fetchone()[0] == \
@@ -268,6 +268,74 @@ def test_pending_migration_is_applied_after_a_backup(tmp_path):
     copy = sqlite3.connect(backup)
     assert copy.execute("SELECT x FROM t").fetchall() == [(7,)]
     assert [r[1] for r in copy.execute("PRAGMA table_info(t)")] == ["x"]
+
+
+# Validates: SEL-625
+def test_the_backup_is_a_paced_page_order_copy_with_the_backup_api(tmp_path):
+    """The copy before a migration reads at most the configured rate, never in one burst.
+
+    VACUUM INTO read a 300 MB database in b-tree order as fast as the disk
+    allowed, and a release that migrated did not answer /health inside the
+    server's 180 s (2026-11-29). The backup API copies pages in file order,
+    and the copy sleeps between steps to stay under the cap.
+    """
+    from selko.db.migrate import backup_copy
+
+    path = tmp_path / "selko.db"
+    conn = sqlite3.connect(path, isolation_level=None)
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("CREATE TABLE t (x TEXT)")
+    conn.execute("BEGIN")
+    for _ in range(600):
+        conn.execute("INSERT INTO t VALUES (?)", ("x" * 4000,))
+    conn.execute("COMMIT")  # left in the WAL: the copy must include it
+    page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+    pages = conn.execute("PRAGMA page_count").fetchone()[0]
+
+    now = [0.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    target = tmp_path / "backups" / "pre-0002.db"
+    target.parent.mkdir()
+    result = backup_copy(conn, target, max_mib_per_second=1.0, step_pages=64,
+                         sleep=sleep, clock=lambda: now[0])
+    conn.close()
+
+    total_mib = pages * page_size / 2**20
+    assert len(slept) >= pages // 64 - 1, "one pause per step, not one burst"
+    assert now[0] == pytest.approx(total_mib, rel=0.05), "1 MiB/s: the copy took its size in seconds"
+    assert result["seconds"] == pytest.approx(now[0])
+    copy = sqlite3.connect(target)
+    assert copy.execute("SELECT count(*) FROM t").fetchone()[0] == 600
+    assert copy.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    copy.close()
+    assert (target.stat().st_mode & 0o777) == 0o600, "the copy holds mail: owner-only"
+    assert not target.with_name(target.name + ".partial").exists()
+
+
+# Validates: SEL-625
+def test_migrate_copies_with_the_backup_api_not_vacuum(tmp_path, monkeypatch):
+    import sys
+
+    migrate_module = sys.modules["selko.db.migrate"]  # selko.db.migrate the name is the function
+
+    mdir = tmp_path / "m"
+    mdir.mkdir()
+    _write(mdir, "0001_a.sql", "CREATE TABLE t (x INTEGER) STRICT;")
+    path = tmp_path / "data" / "selko.db"
+    path.parent.mkdir()
+    migrate(path, mdir)
+    copies = []
+    real = migrate_module.backup_copy
+    monkeypatch.setattr(migrate_module, "backup_copy", lambda conn, target, **kw: copies.append(target) or real(conn, target, **kw))
+    _write(mdir, "0002_b.sql", "ALTER TABLE t ADD COLUMN y INTEGER;")
+    migrate(path, mdir)
+    assert copies == [path.parent / "backups" / "pre-0002.db"]
+    assert "VACUUM" not in Path(migrate_module.__file__).read_text().split('"""', 2)[2].split("def backup_copy")[1]
 
 
 # Validates: SEL-625

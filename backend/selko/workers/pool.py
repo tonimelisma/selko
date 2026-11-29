@@ -19,7 +19,8 @@ import os
 import time
 from typing import Any, Optional
 
-from selko.config import Config, load_config
+from selko.config import Config, get_config
+from selko.db import stats as db_stats
 from selko.services import calendar_providers
 from selko.services.auth import get_service_client
 from selko.services.calendars import (
@@ -165,7 +166,7 @@ class WorkerPool:
         logger.info(f"Starting worker pool scheduler (arch A, tick={self._tick_seconds() if self.config else self.idle_sleep_seconds}s)")
         self.running = True
         if self.config is None:
-            self.config = load_config()
+            self.config = get_config()
         self._client = None
         self._nudge_event = asyncio.Event()
         self._email_tasks = set()
@@ -248,7 +249,8 @@ class WorkerPool:
                 # --- drain ---
                 drained = 0
                 while self.running:
-                    processed = await self._process_any_work(worker_id)
+                    with db_stats.measure("pool"):
+                        processed = await self._process_any_work(worker_id)
                     if not processed:
                         break
                     drained += 1

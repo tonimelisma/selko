@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, TypeVar
 
-from selko.db import errors
+from selko.db import errors, stats
 from selko.db.codec import Schema, to_timestamp, utc_now
 
 T = TypeVar("T")
@@ -46,6 +46,14 @@ PRAGMAS = (
     "PRAGMA synchronous = NORMAL",
     "PRAGMA foreign_keys = ON",
     "PRAGMA busy_timeout = 5000",
+    # No memory-mapped I/O, whatever the SQLite build's default. Reads go
+    # through read() and the kernel's file cache, which every connection
+    # shares already; a mapping would add the touched file pages to the
+    # process's RSS (the memory line, /health's memory) and turn an I/O error
+    # on the network disk into SIGBUS instead of SQLITE_IOERR. Once the idle
+    # scans were indexed the process reads ~0.2 MB a minute through SQLite
+    # (docs/research/2026-11-29-idle-disk-reads.md): nothing left to save.
+    "PRAGMA mmap_size = 0",
 )
 
 # Page cache per connection (negative means KiB). Each connection holds its own
@@ -84,6 +92,7 @@ def _connect(path: Path | str, cache_kib: int = WRITER_CACHE_KIB) -> sqlite3.Con
         str(path),
         isolation_level=None,  # transactions are explicit
         check_same_thread=False,  # guarded by Database's lock / the reader pool
+        factory=stats.Connection,  # measures every block (selko.db.stats)
     )
     conn.row_factory = sqlite3.Row
     for pragma in PRAGMAS:
@@ -196,15 +205,16 @@ class Database:
                 raise errors.translate(exc) from exc
             tx = Tx(self, self._next_now())
             self._current = tx
-            try:
-                yield tx
-                tx._check_invariants()
-                self._writer.execute("COMMIT")
-            except BaseException:
-                self._writer.execute("ROLLBACK")
-                raise
-            finally:
-                self._current = None
+            with self._writer.block():
+                try:
+                    yield tx
+                    tx._check_invariants()
+                    self._writer.execute("COMMIT")
+                except BaseException:
+                    self._writer.execute("ROLLBACK")
+                    raise
+                finally:
+                    self._current = None
         self._publish(tx)
 
     # Kept for the foundation's callers; the same as write().
@@ -243,7 +253,8 @@ class Database:
                 conn.execute("PRAGMA query_only = ON")
                 self._readers.append(conn)
         try:
-            yield conn
+            with conn.block():
+                yield conn
         finally:
             with self._readers_cond:
                 self._idle.append(conn)

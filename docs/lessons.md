@@ -43,6 +43,15 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
   `.env.example`) stayed green. Library code raises an exception (`ConfigError`).
 - **Configuration is invisible in a diff.** Most production breaks were config, data shape or
   elapsed time, not logic ([research](research/2026-08-22-production-breakage-root-causes.md)).
+- **Idle is a workload: measure it.** An idle Selko read 74 MB a minute through SQLite: every
+  `/health` and every sync's incident evaluation counted dead letters no index held, scanning
+  whole tables. On a warm disk nothing showed; on a 20-IOPS disk with a 50 MB cache it starved
+  the host. A partial index helps only a query that restates its terms. The `db_minute:` and
+  `io:` log lines and `backend/tests/db/test_idle_query_plans.py` keep it visible
+  ([research](research/2026-11-29-idle-disk-reads.md)).
+- **A health check must be cheaper than the thing it checks.** Starting a Python interpreter
+  every 30 s, with a 5 s timeout, on a busy disk made Docker call a serving process unhealthy for
+  hours.
 
 ## Open problems
 

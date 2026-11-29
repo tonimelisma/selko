@@ -26,6 +26,7 @@ from typing import Any
 
 from selko.config import Config
 from selko.db import email_sync
+from selko.db import stats as db_stats
 from selko.db.connection import Database
 from selko.db.health import health_work_state
 from selko.services import calendar_mirror, events
@@ -40,6 +41,13 @@ from selko.services.llm_logging import LLMLoggingService
 from selko.workers.email_ingestion import EmailIngestionWorker
 
 logger = logging.getLogger(__name__)
+
+
+async def _labelled(label: str, coroutine) -> Any:
+    """Run a long-lived task with its database blocks counted under ``label``
+    (selko.db.stats); a run inside it may name its own."""
+    with db_stats.measure(label):
+        return await coroutine
 
 
 def build_notifier(config: Config) -> ResendOperationalNotifier | None:
@@ -86,7 +94,7 @@ class IngestionRuntime:
         def factory() -> asyncio.Task:
             worker = self._new_worker(suffix)
             self._workers.append(worker)
-            return asyncio.create_task(getattr(worker, loop_name)(), name=task_name)
+            return asyncio.create_task(_labelled(task_name, getattr(worker, loop_name)()), name=task_name)
 
         self._managed.append({
             "name": task_name,
@@ -129,24 +137,28 @@ class IngestionRuntime:
         self._managed.append({
             "name": "email-sync-health-floor",
             "factory": lambda: asyncio.create_task(
-                self._health_floor(), name="email-sync-health-floor"
+                _labelled("email-sync-health-floor", self._health_floor()), name="email-sync-health-floor"
             ),
-            "task": asyncio.create_task(self._health_floor(), name="email-sync-health-floor"),
+            "task": asyncio.create_task(
+                _labelled("email-sync-health-floor", self._health_floor()), name="email-sync-health-floor"
+            ),
             "restarts": 0,
             "last_exception_code": None,
         })
         self._managed.append({
             "name": "calendar-mirror",
             "factory": lambda: asyncio.create_task(
-                self._calendar_mirror_floor(), name="calendar-mirror"
+                _labelled("calendar-mirror", self._calendar_mirror_floor()), name="calendar-mirror"
             ),
             "task": asyncio.create_task(
-                self._calendar_mirror_floor(), name="calendar-mirror"
+                _labelled("calendar-mirror", self._calendar_mirror_floor()), name="calendar-mirror"
             ),
             "restarts": 0,
             "last_exception_code": None,
         })
-        self._watchdog_task = asyncio.create_task(self._watchdog(), name="ingestion-watchdog")
+        self._watchdog_task = asyncio.create_task(
+            _labelled("ingestion-watchdog", self._watchdog()), name="ingestion-watchdog"
+        )
         logger.info(
             "Email ingestion v2 runtime started (%d tasks, instance=%s)",
             len(self._managed),
