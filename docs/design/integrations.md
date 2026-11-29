@@ -6,6 +6,12 @@ Google (Gmail + Calendar in one consent) and Microsoft (mail and calendar in one
 Requirements: [accounts](../requirements/accounts.md) (connect, scopes),
 [calendar](../requirements/calendar.md) (recovery).
 
+## Connect
+
+The OAuth start stores its state and PKCE verifier in `oauth_states` through the process database
+and builds the consent URL from the request's `Config`; it never re-reads the process environment,
+so it answers the same wherever the app's configuration was injected.
+
 ## Reconnect contract
 
 - The OAuth callback's latency is independent of any backlog.

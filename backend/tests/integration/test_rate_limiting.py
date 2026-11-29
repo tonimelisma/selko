@@ -139,7 +139,33 @@ class TestQuotaExceeded:
         assert response.status_code == 429
 
 
+@pytest.fixture
+def no_process_config(monkeypatch, tmp_path):
+    """No env file and no configuring variable: load_config() cannot succeed.
+
+    The app under test has its configuration injected; a request that still
+    reaches load_config() depends on the developer's machine.
+    """
+    from selko import config as config_module
+
+    monkeypatch.setattr(config_module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("SELKO_JWT_SECRET", raising=False)
+    monkeypatch.delenv("SELKO_DATA_DIR", raising=False)
+
+
 class TestOAuthRedirectValidation:
+    # Validates: SEL-450
+    def test_start_needs_no_process_configuration(self, api_client, db, no_process_config):
+        """The start uses the injected config and the process database only."""
+        response = api_client.get(
+            "/integrations/google/auth",
+            params={"redirect_uri": "http://localhost:8000/integrations/google/callback"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 302, response.text
+        rows = db.query("SELECT provider FROM oauth_states WHERE user_id = ?", (api_client.user_id,))
+        assert [r["provider"] for r in rows] == ["google"]
+
     def test_valid_localhost_redirect(self, api_client):
         response = api_client.get(
             "/integrations/google/auth",

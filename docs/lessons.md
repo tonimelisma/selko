@@ -34,6 +34,10 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
   leak ([Graph ledger](design/microsoft-graph.md)).
 - **Roll stubs out instead of finishing them in place,** and fix a flaky test's isolation instead
   of marking it expected-to-fail.
+- **Only an entry point may exit the process.** `load_config()` once called `sys.exit(1)`; an
+  OAuth route reached it on a machine without `.env`, the `SystemExit` ended the test client's
+  event loop thread silently, and the backend suite hung on macOS while CI (which copied
+  `.env.example`) stayed green. Library code raises an exception (`ConfigError`).
 - **Configuration is invisible in a diff.** Most production breaks were config, data shape or
   elapsed time, not logic ([research](research/2026-08-22-production-breakage-root-causes.md)).
 
