@@ -24,8 +24,8 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
   network failure ("Load failed"). `app.py` registers a catch-all handler.
 - **Call sites are part of the increment.** Code behind a flag or injected dependency shipped three
   times with no caller and a green suite; `test_reachability.py` now fails on unreachable modules.
-- **A schema object and the code that fills it land together.** Dormant tables are still in the
-  schema (`action_history`, `event_repair_audit`: #455, #456).
+- **A schema object and the code that fills it land together.** A dormant table is still in the
+  schema (`event_repair_audit`: #8); `action_history` sat unused until 0003 dropped it (ADR 0018).
 - **A dry run cannot catch a write-path defect.** A backfill's dry run was green and its first real
   insert failed on a column it never fetched. Rehearse writes against a copy.
 - **Never swallow a data-access failure at debug level.** A broken select hidden that way meant no

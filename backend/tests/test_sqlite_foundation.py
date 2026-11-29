@@ -20,7 +20,7 @@ from selko.db.errors import CheckViolation, ForeignKeyViolation, InvariantViolat
 from selko.db.migrate import MIGRATIONS_DIR, available, current_version
 
 POSTGRES_TABLES = {
-    "action_history", "attachments", "calendar_entries", "calendar_mirror_state",
+    "attachments", "calendar_entries", "calendar_mirror_state",
     "calendar_sync_log", "calendar_work_items", "email_calendar_components",
     "email_folders", "email_ingestion_items", "email_sync_runs", "email_sync_state",
     "emails", "event_change_proposals", "event_identity_hints", "event_repair_audit",
@@ -57,6 +57,43 @@ def test_initial_schema_creates_every_table(tmp_path):
     assert POSTGRES_TABLES <= tables, POSTGRES_TABLES - tables
     assert {"accounts", "auth_sessions", "auth_refresh_tokens", "schema_migrations"} <= tables
     assert current_version(conn) == len(applied)
+
+
+# Validates: SEL-694
+def test_action_history_is_dropped(tmp_path):
+    """No code reads or writes it; undo covers review decisions only (ADR 0018)."""
+    path = tmp_path / "selko.db"
+    migrate(path)
+    assert "action_history" not in _tables(sqlite3.connect(path))
+
+
+def _migrated_to(path: Path, tmp_path: Path, version: int) -> None:
+    """Apply the shipped migrations up to ``version`` only."""
+    partial = tmp_path / f"migrations-to-{version}"
+    partial.mkdir()
+    for m in available()[:version]:
+        (partial / m.name).write_text(m.sql, encoding="utf-8")
+    migrate(path, partial)
+
+
+# Validates: SEL-694
+def test_dropping_action_history_refuses_to_destroy_rows(tmp_path):
+    """A row nobody expected stops the migration, rolled back, and keeps the row."""
+    path = tmp_path / "selko.db"
+    _migrated_to(path, tmp_path, 2)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO users (id, email) VALUES ('u1', 'u1@example.test')")
+        conn.execute(
+            "INSERT INTO action_history (id, user_id, action_type, entity_type, entity_id, created_at) "
+            "VALUES ('a1', 'u1', 'update', 'event', 'e1', '2026-01-01T00:00:00.000000Z')"
+        )
+
+    with pytest.raises(MigrationError, match="0003_drop_action_history.sql failed"):
+        migrate(path)
+
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT count(*) FROM action_history").fetchone()[0] == 1
+    assert current_version(conn) == 2
 
 
 # Validates: SEL-619

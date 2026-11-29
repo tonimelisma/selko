@@ -95,6 +95,8 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   Postgres fixture (`backend/tests/fixtures/imported_from_postgres.sql`), leaving
   `integrity_check` ok, no foreign key violations, and the carried account able to sign in and
   read its events. [verified]
+- **SEL-694** Selko shall keep no `action_history` table, and if the table holds a row when the
+  migration that drops it runs, then Selko shall fail that migration and keep the row. [verified]
 
 ## Startup
 

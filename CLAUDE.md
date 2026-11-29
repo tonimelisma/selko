@@ -63,6 +63,8 @@ Architecture: [docs/architecture.md](docs/architecture.md). The software is prop
   ([ADR 0016](docs/adr/0016-ownership-by-user-id-in-the-data-layer.md))
 - Email is the only input; photo-library ingestion is not re-proposed.
   ([ADR 0017](docs/adr/0017-email-is-the-only-input.md))
+- Undo covers review decisions only, owned by proposals and calendar work; there is no action log.
+  ([ADR 0018](docs/adr/0018-undo-covers-review-decisions-only.md))
 
 Backend and web conventions that follow from these: `.claude/rules/backend.md`,
 `.claude/rules/frontend.md`.
