@@ -19,9 +19,10 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
   and broke every UPDATE on first real call. Mock providers, never the database.
 - **A route no test calls has not been tested.** `apply-change` returned 500 to every request for
   eight days while the service under it was well covered.
-- **An unhandled exception must still return a CORS-bearing response.** Starlette's
-  `ServerErrorMiddleware` sits outside `CORSMiddleware`; a bare crash reads in the browser as a
-  network failure ("Load failed"). `app.py` registers a catch-all handler.
+- **An `Exception` handler does not run inside CORS.** Starlette installs it in
+  `ServerErrorMiddleware`, outside `CORSMiddleware`, so the catch-all handler `app.py` once relied
+  on answered 500s the browser could not read and `/health` never counted. The 500 is now built in
+  `record_response_outcome` (SEL-666); trust only a test that reads the header.
 - **Call sites are part of the increment.** Code behind a flag or injected dependency shipped three
   times with no caller and a green suite; `test_reachability.py` now fails on unreachable modules.
 - **A schema object and the code that fills it land together.** `action_history` and
@@ -44,6 +45,4 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
 
 ## Open problems
 
-- Defects found while writing the requirements (UID hash case, run counters, invite skip,
-  folder classification, privacy-policy defaults): #457.
 - No storage or schema-version surface on `/health`, and no restore test on record: #452.

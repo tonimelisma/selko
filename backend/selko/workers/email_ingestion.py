@@ -8,7 +8,7 @@ import logging
 import math
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from selko.config import Config
 from selko.db import attachments as db_attachments
@@ -34,6 +34,7 @@ from selko.services.email_ingestion import (
 )
 from selko.services.emails import parse_gmail_message
 from selko.services.ics_parser import parse_calendar_components
+from selko.services.llm_gateway import LLMGateway
 import selko.services.gmail as gmail  # 8a: module import keeps patch target stable
 
 from selko.services.gmail import (
@@ -116,10 +117,15 @@ class EmailIngestionWorker:
         *,
         work_listener=None,
         health_evaluator: EmailSyncHealthEvaluator | None = None,
+        folder_classifier: Callable[[], LLMGateway] | None = None,
     ):
         self.client = client
         self.config = config
         self.worker_id = worker_id
+        # Builds the gateway that classifies new or renamed user folders by
+        # name and path (never content); without one a new folder is stored
+        # `uncertain` and included.
+        self._folder_classifier = folder_classifier
         self.repository = EmailIngestionRepository(config, client)
         self._work_listener = work_listener
         self._health_evaluator = health_evaluator
@@ -288,6 +294,20 @@ class EmailIngestionWorker:
         else:
             raise ValueError(f"Unsupported email provider: {claim.provider}")
 
+    def _folder_gateway(self) -> LLMGateway | None:
+        """The folder classifier's gateway, or None when it cannot be built.
+
+        A missing provider key must not stop mail discovery: the folders are
+        then stored `uncertain` and included, as on a classifier outage.
+        """
+        if self._folder_classifier is None:
+            return None
+        try:
+            return self._folder_classifier()
+        except Exception as exc:
+            logger.warning("Folder classifier unavailable; new folders stay included: %s", type(exc).__name__)
+            return None
+
     def _integration(self, integration_id: str) -> dict[str, Any]:
         integration = email_sync.get_integration_by_id(self.client, integration_id)
         if integration is None:
@@ -317,8 +337,10 @@ class EmailIngestionWorker:
         except Exception:
             _folders_due = True
         if _folders_due:
-            upsert_discovered_folders(
+            await asyncio.to_thread(
+                upsert_discovered_folders,
                 self.client,
+                gateway=self._folder_gateway(),
                 user_id=claim.user_id,
                 integration_id=claim.integration_id,
                 provider="gmail",
@@ -508,8 +530,10 @@ class EmailIngestionWorker:
         if _folders_due:
             discovered = self._outlook_call(claim.user_id, list_folders)
             await self.repository.require_heartbeat(claim.integration_id, self.worker_id, claim.lease_generation)
-            upsert_discovered_folders(
+            await asyncio.to_thread(
+                upsert_discovered_folders,
                 self.client,
+                gateway=self._folder_gateway(),
                 user_id=claim.user_id,
                 integration_id=claim.integration_id,
                 provider="outlook",

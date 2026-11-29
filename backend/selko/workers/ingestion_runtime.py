@@ -74,13 +74,17 @@ class IngestionRuntime:
         self._health_evaluator: EmailSyncHealthEvaluator | None = None
         self._watchdog_task: asyncio.Task | None = None
 
+    def _new_worker(self, suffix: str) -> EmailIngestionWorker:
+        return EmailIngestionWorker(
+            self.client, self.config, f"{self.instance_id}-{suffix}",
+            work_listener=self.work_listener,
+            health_evaluator=self._health_evaluator,
+            folder_classifier=self._gateway,
+        )
+
     def _spawn(self, suffix: str, loop_name: str, task_name: str) -> None:
         def factory() -> asyncio.Task:
-            worker = EmailIngestionWorker(
-                self.client, self.config, f"{self.instance_id}-{suffix}",
-                work_listener=self.work_listener,
-                health_evaluator=self._health_evaluator,
-            )
+            worker = self._new_worker(suffix)
             self._workers.append(worker)
             return asyncio.create_task(getattr(worker, loop_name)(), name=task_name)
 

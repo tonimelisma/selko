@@ -96,3 +96,26 @@ def test_authoritative_stale_sequence_is_audited_noop():
     )
     assert result is not None
     assert result.stale_authoritative is True
+
+
+# Validates: SEL-062, SEL-063, SEL-139
+def test_a_mixed_case_uid_hashes_the_same_from_an_invite_and_from_the_calendar():
+    """Outlook's UIDs are upper-case hex; Google Calendar and other clients may
+    return the same UID in another case. Both capture paths and the mirror must
+    produce one hash, or the UID rung and the "already on the calendar" skip
+    never match."""
+    from selko.services.event_identity import hints_from_calendar_event
+    from selko.services.ics_parser import parse_calendar_components
+    from selko.services.outlook import _outlook_calendar_component
+
+    uid = "040000008200E00074C5B7101A82E0080000000080F1A2B3C4D5E6F7"
+    ics = (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n"
+        f"UID: {uid} \r\nDTSTART:20300101T100000Z\r\nDTEND:20300101T110000Z\r\n"
+        "SUMMARY:Planning\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    ).encode()
+    from_ics = parse_calendar_components([ics])[0]["uid_hash"]
+    from_outlook = _outlook_calendar_component({"meetingMessageType": "meetingRequest", "iCalUId": uid})["uid_hash"]
+    mirrored = [h for h in hints_from_calendar_event({"iCalUID": uid.lower()}) if h.kind == "ical_uid"][0]
+
+    assert from_ics == from_outlook == mirrored.value_hash

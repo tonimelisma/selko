@@ -85,12 +85,15 @@ async def lifespan(app: FastAPI):
     from selko.db.startup import reset_leases_at_startup
     from selko.services.accounts import TokenKeys
 
+    # A signing secret shorter than 32 bytes refuses the start before the
+    # database is touched.
+    token_keys = TokenKeys(config.jwt_secret, config.jwt_secret_previous) if config.jwt_secret else None
     db = open_database(config.data_dir, owner="selko.api")
     app.state.db = db
     app.state.bus = db.bus
     app.state.environment = config.environment
     app.state.allowed_origins = config.allowed_origins
-    app.state.token_keys = TokenKeys(config.jwt_secret, config.jwt_secret_previous) if config.jwt_secret else None
+    app.state.token_keys = token_keys
     await db.signals.start()
 
     memory_monitor_task = start_memory_monitor(
@@ -148,6 +151,21 @@ async def lifespan(app: FastAPI):
     from selko.db.runtime import close_database
 
     close_database()
+
+
+def internal_error_response(request: Request) -> JSONResponse:
+    """The 500 for an unexpected failure: content-free, the details in the log.
+
+    It must leave through CORSMiddleware: a 500 without
+    Access-Control-Allow-Origin reads in the browser as a network failure
+    ("Load failed" in Safari), which is how /events/{id}/apply-change once
+    answered 500 for eight days looking like a connectivity problem.
+    """
+    logger.exception("Unhandled error serving %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "internal_error", "detail": "Internal server error"},
+    )
 
 
 def create_app() -> FastAPI:
@@ -213,7 +231,14 @@ def create_app() -> FastAPI:
         production answered 500 to every /apply-change for eight days with every
         invariant green. This is the missing signal.
         """
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            # The unhandled error becomes its 500 here, inside CORSMiddleware.
+            # Starlette runs an ``Exception`` handler in ServerErrorMiddleware,
+            # outside CORS, so that 500 carried no Access-Control-Allow-Origin
+            # and was never counted here either.
+            response = internal_error_response(request)
         route = request.scope.get("route")
         request_metrics.record(
             status_code=response.status_code,
@@ -319,27 +344,8 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
-        """Return unexpected failures as a normal response, not a bare crash.
-
-        Without this, an unhandled exception is turned into a 500 by Starlette's
-        ServerErrorMiddleware, which sits *outside* CORSMiddleware -- so the
-        response carries no Access-Control-Allow-Origin header and the browser
-        refuses to read it. The client sees a network-level failure
-        ("Load failed" in Safari) rather than the actual error.
-
-        That masked a real outage: /events/{id}/apply-change raised KeyError on
-        every call for eight days, and the web app could only report that the
-        request had failed to load, which reads like a connectivity problem and
-        is not one. Handling the exception here routes the response back through
-        CORSMiddleware, so a 500 arrives as a readable 500.
-
-        The body stays deliberately content-free; details go to the logs.
-        """
-        logger.exception("Unhandled error serving %s %s", request.method, request.url.path)
-        return JSONResponse(
-            status_code=500,
-            content={"error": "internal_error", "detail": "Internal server error"},
-        )
+        """An exception that escapes even `record_response_outcome` (a middleware's own)."""
+        return internal_error_response(request)
 
     @app.exception_handler(RateLimitExceeded)
     async def rate_limit_handler(request: Request, exc: RateLimitExceeded):

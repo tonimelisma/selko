@@ -10,14 +10,12 @@ messages so the downstream email and event-processing pipeline is shared.
 from __future__ import annotations
 
 import logging
-import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import msal
 from selko.config import Config
 from selko.db.connection import Database
-from selko.services.emails import mark_parsed_as_calendar_invite
 from selko.services.integrations import (
     get_provider_integration,
     update_integration_status,
@@ -25,6 +23,7 @@ from selko.services.integrations import (
 )
 from selko.services.msgraph import GraphCallContext, GraphRequestError, request_json
 from selko.services.email_body import html_to_text
+from selko.services.event_identity import ical_uid_hash
 
 logger = logging.getLogger(__name__)
 
@@ -588,8 +587,6 @@ def parse_outlook_message(
     resolved_folder_id = folder_id or msg.get("parentFolderId")
     if resolved_folder_id:
         result["provider_folder_ids"] = [str(resolved_folder_id)]
-    if result["is_calendar_invite"]:
-        mark_parsed_as_calendar_invite(result)
     return result
 
 
@@ -617,7 +614,7 @@ def _outlook_calendar_component(msg: dict[str, Any]) -> dict[str, Any] | None:
 
     return {
         "method": method,
-        "uid_hash": hashlib.sha256(uid.encode("utf-8")).hexdigest() if uid else None,
+        "uid_hash": ical_uid_hash(uid),
         "recurrence_id": None,
         "recurrence_range": None,
         "sequence": int(msg.get("sequenceNumber") or 0),
