@@ -281,7 +281,7 @@ def upsert_discovered_email_items(
 ) -> dict[str, int]:
     """Persist one provider page of message identities, then its cursor (13).
 
-    Returns ``{"inserted_count", "existing_count", "provider_ids_seen"}``.
+    Returns ``{"items_inserted", "items_existing", "provider_ids_seen"}``.
     """
     integration_id, run_id, folder_id = _id(integration_id), _id(run_id), _id(folder_id)
     page = list(items or [])
@@ -359,7 +359,7 @@ def upsert_discovered_email_items(
                 "UPDATE email_folders SET sync_cursor = ?, updated_at = ? WHERE id = ? AND integration_id = ?",
                 (cursor, tx.now_text, folder_id, integration_id),
             )
-        return {"inserted_count": inserted, "existing_count": already, "provider_ids_seen": seen}
+        return {"items_inserted": inserted, "items_existing": already, "provider_ids_seen": seen}
 
 
 def known_provider_message_ids(

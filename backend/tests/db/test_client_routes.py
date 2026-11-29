@@ -153,7 +153,7 @@ def test_email_history_and_details(api, world):
     assert [a["filename"] for a in attachments] == ["ticket.pdf"] and "storage_path" not in attachments[0]
 
 
-# Validates: SEL-083, SEL-537
+# Validates: SEL-083, SEL-537, SEL-722
 def test_attachment_download_streams_the_stored_file(api, world, db):
     folder = runtime.attachments_dir() / world["a"]
     folder.mkdir(parents=True)
@@ -162,6 +162,8 @@ def test_attachment_download_streams_the_stored_file(api, world, db):
     assert response.status_code == 200 and response.content == b"%PDF-1.7 ticket"
     assert response.headers["content-type"] == "application/pdf"
     assert "ticket.pdf" in response.headers["content-disposition"]
+    assert response.headers["cache-control"] == "private, max-age=0, no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
 
 
 # Validates: SEL-083, SEL-721

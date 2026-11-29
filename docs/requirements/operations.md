@@ -211,9 +211,8 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   <message>}`, with every ErrorCode constant an upper-case string equal to its name. [verified]
 - **SEL-666** If an unhandled exception escapes a route, then Selko shall answer 500
   `{"error": "internal_error", "detail": "Internal server error"}` through the CORS middleware so
-  the browser can read it, and log the exception.
-  unverified: no test raises an unhandled exception and checks the CORS header on the 500; checked
-  by reading `unhandled_exception_handler` in `backend/selko/api/app.py`.
+  the browser can read it, count it in `/health`'s server errors, and log the exception.
+  [verified]
 - **SEL-667** Selko shall accept ENVIRONMENT values development, staging and production (default
   development) and refuse any other value with an error listing the valid ones. [verified]
 - **SEL-668** Selko shall run background processing by default only in production, shall disable
@@ -228,9 +227,8 @@ metrics, error bodies, configuration, operator commands, repository guards and v
 - **SEL-670** If neither the environment's env file nor SELKO_JWT_SECRET or SELKO_DATA_DIR is
   present, then Selko shall refuse to load its configuration with a `ConfigError` naming the
   missing file, never with `SystemExit`. [verified]
-- **SEL-671** If SELKO_JWT_SECRET is shorter than 32 bytes, then Selko shall refuse to start.
-  unverified: the check is in `TokenKeys` (`backend/selko/services/accounts.py`) and no test
-  constructs a short key.
+- **SEL-671** If SELKO_JWT_SECRET is shorter than 32 bytes, then Selko shall refuse to start, before
+  it opens the database. [verified]
 
 ## Operator commands and operational records
 

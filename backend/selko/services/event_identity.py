@@ -81,13 +81,24 @@ def _normalize_url(value: object, *, preserve_opaque_query: bool) -> str | None:
     return urlunsplit((parsed.scheme.casefold(), host, path, query, ""))
 
 
-def canonical_ical_uid(uid: object, recurrence_id: object = "") -> IdentityHint | None:
+def ical_uid_hash(uid: object) -> str | None:
+    """The one hash of an iCalendar UID: whitespace-collapsed and case-folded.
+
+    Every path that stores or compares a UID (email components, Outlook
+    capture, the calendar mirror) uses this, so the same UID in another case
+    or with stray whitespace still matches.
+    """
     normalized = _normalized_text(uid)
-    if not normalized:
+    return _hash(normalized) if normalized else None
+
+
+def canonical_ical_uid(uid: object, recurrence_id: object = "") -> IdentityHint | None:
+    value_hash = ical_uid_hash(uid)
+    if value_hash is None:
         return None
     return IdentityHint(
         kind="ical_uid",
-        value_hash=_hash(normalized),
+        value_hash=value_hash,
         recurrence_id=_normalized_text(recurrence_id),
         strength="authoritative",
     )

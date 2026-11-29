@@ -18,7 +18,16 @@ each run in `email_sync_runs`, and writes immutable provider identities to
 expired leases during ordinary claims (each claim is one write transaction
 under the single writer); there is no periodic unlock sweep. Provider cursor commits occur after each durable
 page, while message acquisition, attachment storage, and downstream LLM work
-retry independently.
+retry independently. A run's `provider_ids_seen`, `items_inserted` and
+`items_existing` are the data layer's own page totals, summed.
+
+Folder discovery (at most once per `email_folder_refresh_seconds`) runs off the
+event loop and classifies each new or renamed user folder by name and path with
+the runtime's LLM gateway (`IngestionRuntime._gateway`, built lazily); when the
+gateway cannot be built the folder is stored `uncertain` and included, and
+provider-excluded system folders never reach the model. Calendar invitations are
+saved `pending` like any email: extraction decides whether one is already on the
+calendar (SEL-130).
 
 **Architecture**: Status-based workers claiming rows from the SQLite data tables, in one process with the API (no Redis, no separate worker service). Work is announced by `selko.db.bus.WorkSignals`: a committed write that creates work wakes the worker that should take it, and a slow safety-net poll is the floor.
 

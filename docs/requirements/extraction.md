@@ -9,14 +9,15 @@ lease- and band-fenced commit `selko.db.events.commit_email_extraction`.
 - **SEL-100** Selko shall run production extraction on `LLM_PROVIDER=anthropic` with
   `LLM_MODEL=claude-haiku-5-5` and `LLM_FALLBACK_PROVIDER=none`, so email content reaches no
   provider other than Anthropic.
-  unverified: deployment configuration, not code; checked against `.env.example` and the production
-  environment when the privacy policy or provider settings change.
+  unverified: production's env file lives on the server, not in this repository; the code defaults
+  and `.env.example` give the same route (SEL-742, SEL-740), and the production file is checked
+  when the privacy policy or provider settings change.
 - **SEL-101** When `LLM_FALLBACK_PROVIDER` is `none` (any letter case), Selko shall configure no
   fallback provider or model, even when `LLM_FALLBACK_MODEL` and another provider's API key are set,
   and the gateway shall have only the `primary` route. [verified]
-- **SEL-102** If `LLM_FALLBACK_PROVIDER` is unset, then Selko shall fill the fallback provider and
-  model from the provisional pairing table for the primary provider (always a different provider),
-  keeping any explicitly configured value. [verified]
+- **SEL-102** If `LLM_PROVIDER` is set and `LLM_FALLBACK_PROVIDER` is unset, then Selko shall fill
+  the fallback provider and model from the provisional pairing table for the primary provider
+  (always a different provider), keeping any explicitly configured value. [verified]
 - **SEL-103** When Selko calls `claude-haiku-5-5`, it shall send adaptive thinking with the
   configured effort and `max_tokens` 16000, with the Anthropic SDK's own retries set to 0 so that
   retries are owned by the gateway. [verified]

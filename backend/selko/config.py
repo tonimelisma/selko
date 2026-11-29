@@ -26,6 +26,11 @@ ENV_FILES = {
 }
 
 
+# The route when LLM_PROVIDER is unset: production's single model (ADR 0009).
+DEFAULT_LLM_PROVIDER = "anthropic"
+DEFAULT_LLM_MODEL = "claude-haiku-5-5"
+
+
 class ConfigError(Exception):
     """The process configuration cannot be loaded.
 
@@ -53,7 +58,7 @@ class Config:
     microsoft_client_secret: Optional[str] = None
 
     # LLM provider configuration
-    llm_provider: str = "gemini"  # gemini|qwen|anthropic|openai|zai|xai|…
+    llm_provider: str = DEFAULT_LLM_PROVIDER  # anthropic|gemini|qwen|openai|zai|xai|…
     llm_model: Optional[str] = None  # None = PROVIDER_DEFAULT_MODEL[provider]
     llm_thinking: str = "minimal"
 
@@ -478,10 +483,17 @@ def load_config(env_override: Optional[str] = None) -> Config:
     # Get required variables
 
 
-    llm_provider = getenv("LLM_PROVIDER", "gemini")
-    llm_fallback_provider, llm_fallback_model = _resolve_fallback_route(
-        environment, llm_provider, getenv
-    )
+    if getenv("LLM_PROVIDER"):
+        llm_provider = getenv("LLM_PROVIDER")
+        llm_model = getenv("LLM_MODEL") or None
+        llm_fallback_provider, llm_fallback_model = _resolve_fallback_route(
+            environment, llm_provider, getenv
+        )
+    else:
+        # Nothing chosen: production's route, the one provider the privacy
+        # policy names (ADR 0009). No fallback is filled in behind it.
+        llm_provider, llm_model = DEFAULT_LLM_PROVIDER, getenv("LLM_MODEL") or DEFAULT_LLM_MODEL
+        llm_fallback_provider = llm_fallback_model = None
 
     enable_background_processing = (
         getenv("ENABLE_BACKGROUND_PROCESSING", "").lower() == "true"
@@ -500,7 +512,7 @@ def load_config(env_override: Optional[str] = None) -> Config:
         microsoft_client_id=getenv("MICROSOFT_CLIENT_ID"),
         microsoft_client_secret=getenv("MICROSOFT_CLIENT_SECRET"),
         llm_provider=llm_provider,
-        llm_model=getenv("LLM_MODEL") or None,
+        llm_model=llm_model,
         llm_thinking=getenv("LLM_THINKING", "minimal") or "minimal",
         llm_fallback_provider=llm_fallback_provider,
         llm_fallback_model=llm_fallback_model,

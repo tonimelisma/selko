@@ -87,7 +87,7 @@ class TestParseOutlookMessage:
         assert result["body_text"] == "HTML"
         assert "<p>" not in result["body_text"]
 
-    # Validates: SEL-073
+    # Validates: SEL-073, SEL-130
     def test_flags_event_message_request_as_calendar_invite(self):
         result = parse_outlook_message(
             {
@@ -96,10 +96,9 @@ class TestParseOutlookMessage:
             }
         )
         assert result["is_calendar_invite"] is True
-        # Ingest-time filter: invite must be stored pre-skipped, never queued.
-        assert result["processing_status"] == "skipped"
-        assert result["processing_outcome"] == "calendar_invite"
-        assert "processed_at" in result
+        # Extraction decides (SEL-130): skipped only when already on the calendar.
+        assert "processing_status" not in result and "processing_outcome" not in result
+        assert "processed_at" not in result
 
     def test_flags_event_message_response_as_calendar_invite(self):
         result = parse_outlook_message(

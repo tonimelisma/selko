@@ -130,6 +130,12 @@ def test_password_sign_in_is_rate_limited(client):
     assert codes[:10] == [400] * 10 and codes[10] == 429
 
 
+# Validates: SEL-432
+def test_sign_up_is_limited_to_five_an_hour_per_address(client):
+    codes = [_signup(client, email=f"person{i}@example.test").status_code for i in range(6)]
+    assert codes == [201] * 5 + [429]
+
+
 # Validates: SEL-431
 def test_refresh_is_not_held_to_the_password_rate(client):
     """Refreshes share the route but not the 10/minute sign-in budget."""

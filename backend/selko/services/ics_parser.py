@@ -5,13 +5,13 @@ extraction entirely for emails with structured calendar data.
 """
 
 import logging
-import hashlib
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 import icalendar
 
 from selko.api.schemas.calendar import CalendarEvent, CalendarEventExtraction
+from selko.services.event_identity import ical_uid_hash
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ def _component_from_vevent(vevent: icalendar.Event, calendar_method: str | None)
         sequence = 0
     return {
         "method": (_ical_text(vevent.get("METHOD")) or calendar_method or "UNKNOWN").upper(),
-        "uid_hash": hashlib.sha256(uid.strip().encode("utf-8")).hexdigest() if uid else None,
+        "uid_hash": ical_uid_hash(uid),
         "recurrence_id": recurrence_id,
         "recurrence_range": recurrence_range,
         "sequence": sequence,

@@ -31,8 +31,7 @@ API rate limits.
   `access`, lacks a session id, or is signed with an unknown secret, then Selko shall answer 401.
   [verified]
 - **SEL-413** If `SELKO_JWT_SECRET` is shorter than 32 bytes, then Selko shall refuse to build its
-  token keys. unverified: no test constructs `TokenKeys` with a short secret; checked by code
-  review of `selko.services.accounts.TokenKeys`.
+  token keys. [verified]
 - **SEL-414** When `GET /auth/user` is called with a valid access token, Selko shall return the
   account's id, email, `created_at` and `last_sign_in_at`, and answer 401 without one. [verified]
 
@@ -70,8 +69,7 @@ API rate limits.
   `/auth/token` as a whole at 30 requests per client address per minute
   (`SELKO_TOKEN_REQUESTS_PER_MINUTE`). [verified]
 - **SEL-432** If a client address makes more than 5 sign-ups in an hour, then Selko shall answer
-  429. unverified: no test sends six sign-ups; checked by code review of the `/auth/signup`
-  limiter decorator.
+  429. [verified]
 - **SEL-433** Selko shall key its default limit of 60 requests per minute by the verified user id of
   a valid bearer token and otherwise by client address, so a forged token cannot spend another
   user's budget. unverified: no test exercises `get_user_id_or_ip`; checked by code review of
@@ -124,8 +122,7 @@ API rate limits.
   integration response. [verified]
 - **SEL-461** Selko shall define the Gmail scope set as `gmail.readonly` and the Google Calendar
   scope set as `calendar` plus `calendar.events`, a Calendar grant counting only when both are
-  granted. unverified: tests import the scope constants rather than pin their values (only the
-  both-scopes rule is tested); checked by code review of `selko.services.integrations`.
+  granted. [verified]
 
 ## Account deletion and demo data
 

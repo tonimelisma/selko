@@ -525,7 +525,6 @@ class TestVisionFallback:
         monkeypatch.setenv("ENVIRONMENT", "development")
         monkeypatch.setenv("SELKO_DATA_DIR", "data")
         for key in (
-            "LLM_PROVIDER",
             "LLM_MODEL",
             "LLM_THINKING",
             "LLM_FALLBACK_PROVIDER",
@@ -533,6 +532,8 @@ class TestVisionFallback:
             "LLM_FALLBACK_THINKING",
         ):
             monkeypatch.delenv(key, raising=False)
+        # A chosen primary with no fallback setting takes the provisional pairing.
+        monkeypatch.setenv("LLM_PROVIDER", "gemini")
 
         config = load_config()
 
