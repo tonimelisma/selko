@@ -27,7 +27,7 @@ export async function initAuth() {
 			user.set(authUser);
 			if (authUser) authUnavailable.set(false);
 			if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
-				import('$lib/live-updates.js').then((m) => m.refreshAuth());
+				import('#lib/live-updates.js').then((m) => m.refreshAuth());
 			}
 		});
 	}

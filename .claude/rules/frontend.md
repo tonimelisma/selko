@@ -5,7 +5,13 @@ paths:
 
 # Web conventions
 
-- SvelteKit 2 with Svelte 5 runes syntax.
+- SvelteKit 3 with Svelte 5 runes syntax. Its options live in the `sveltekit()` plugin call in
+  `frontend/vite.config.js` (SvelteKit 3 reads no Svelte config file); `src/lib` is imported as `#lib/...`
+  (`imports` in `frontend/package.json`); page state comes from `$app/state` (`$app/stores` is
+  gone).
+- The built HTML preloads the one JavaScript bundle as a classic script, never `modulepreload`
+  (Safari can cancel those): `frontend/src/hooks.server.js` does it and `frontend/scripts/verify-single-bundle.mjs`
+  checks every build.
 - DaisyUI semantic colours only; never raw Tailwind colours (`text-blue-500` and the like).
 - Themes `selko-light` and `selko-dark` live in `frontend/src/app.css` (Tailwind v4
   `@plugin "daisyui/theme"`); there is no Tailwind config file.

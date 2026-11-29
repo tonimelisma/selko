@@ -1,6 +1,6 @@
 <script>
 	import { _ } from 'svelte-i18n';
-	import { formatChangeValue } from '$lib/format-change-value.js';
+	import { formatChangeValue } from '#lib/format-change-value.js';
 
 	let { open = false, event = null, conflict = null, isProcessing = false, onconfirm, oncancel } = $props();
 

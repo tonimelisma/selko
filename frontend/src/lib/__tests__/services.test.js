@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockApiFetch = vi.fn();
-vi.mock('$lib/api/client.js', () => ({
+vi.mock('#lib/api/client.js', () => ({
 	apiFetch: (...args) => mockApiFetch(...args)
 }));
 

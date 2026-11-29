@@ -1,38 +1,30 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { writable, readable } from 'svelte/store';
 
-const mockPage = writable({
-	url: { pathname: '/app/events/evt-1' },
-	params: { id: 'evt-1' },
-	route: { id: '' },
-	status: 200,
-	error: null,
-	data: {},
-	form: null
-});
 
 const mockGoto = vi.fn();
 vi.mock('$app/navigation', () => ({
-	goto: (...args) => mockGoto(...args),
-	page: mockPage,
-	navigating: readable(null),
-	updated: { subscribe: readable(false).subscribe, check: vi.fn() }
+	goto: (...args) => mockGoto(...args)
 }));
 
-vi.mock('$app/stores', () => ({
-	goto: (...args) => mockGoto(...args),
-	page: mockPage,
-	navigating: readable(null),
-	updated: { subscribe: readable(false).subscribe, check: vi.fn() }
+vi.mock('$app/state', () => ({
+	page: {
+		url: { pathname: '/app/events/evt-1' },
+		params: { id: 'evt-1' },
+		route: { id: '' },
+		status: 200,
+		error: null,
+		data: {},
+		form: null
+	}
 }));
 
 const mockGetEvent = vi.fn();
 const mockUpdateEvent = vi.fn();
 const mockUpdateEventStatus = vi.fn();
 
-vi.mock('$lib/services/events.js', () => ({
+vi.mock('#lib/services/events.js', () => ({
 	getEvent: (...args) => mockGetEvent(...args),
 	updateEvent: (...args) => mockUpdateEvent(...args),
  updateEventStatus: (...args) => mockUpdateEventStatus(...args),
@@ -41,7 +33,7 @@ vi.mock('$lib/services/events.js', () => ({
 
 const mockGetEmail = vi.fn();
 
-vi.mock('$lib/services/emails.js', () => ({
+vi.mock('#lib/services/emails.js', () => ({
 	getEmail: (...args) => mockGetEmail(...args)
 }));
 
@@ -49,20 +41,20 @@ const mockFetchAttachments = vi.fn();
 const mockFetchIntegrations = vi.fn();
 
 const mockDownloadAttachment = vi.fn();
-vi.mock('$lib/services/attachments.js', () => ({
+vi.mock('#lib/services/attachments.js', () => ({
 	fetchAttachments: (...args) => mockFetchAttachments(...args),
 	downloadAttachment: (...args) => mockDownloadAttachment(...args),
 	isDownloadable: (attachment) => attachment?.ingestion_status === 'stored'
 }));
 
- vi.mock('$lib/services/integrations.js', () => ({
+ vi.mock('#lib/services/integrations.js', () => ({
  	fetchIntegrations: (...args) => mockFetchIntegrations(...args),
  	fetchCalendarRecovery: () => Promise.resolve({ data: null, error: null })
  }));
 
 const mockSyncEventToCalendar = vi.fn();
 
-vi.mock('$lib/api/backend.js', () => ({
+vi.mock('#lib/api/backend.js', () => ({
 	syncEventToCalendar: (...args) => mockSyncEventToCalendar(...args),
 	initiateGoogleAuth: vi.fn(),
 	initiateOutlookAuth: vi.fn(),

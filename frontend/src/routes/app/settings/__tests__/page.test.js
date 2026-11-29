@@ -2,44 +2,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { writable, readable } from 'svelte/store';
+import { writable } from 'svelte/store';
 
 const mockUser = writable({ id: '123', email: 'test@example.com' });
 
-vi.mock('$lib/stores.js', () => ({
+vi.mock('#lib/stores.js', () => ({
 	user: mockUser,
 	loading: writable(false)
 }));
 
 const mockGoto = vi.fn();
 vi.mock('$app/navigation', () => ({
-	goto: (...args) => mockGoto(...args),
-	page: readable({
-		url: { pathname: '/app/settings' },
-		params: {},
-		route: { id: '' },
-		status: 200,
-		error: null,
-		data: {},
-		form: null
-	}),
-	navigating: readable(null),
-	updated: { subscribe: readable(false).subscribe, check: vi.fn() }
+	goto: (...args) => mockGoto(...args)
 }));
 
-vi.mock('$app/stores', () => ({
-	goto: (...args) => mockGoto(...args),
-	page: readable({
-		url: { pathname: '/app/settings' },
-		params: {},
-		route: { id: '' },
-		status: 200,
-		error: null,
-		data: {},
-		form: null
-	}),
-	navigating: readable(null),
-	updated: { subscribe: readable(false).subscribe, check: vi.fn() }
+vi.mock('$app/state', () => ({
+	page: { url: { pathname: '/app/settings' }, params: {}, route: { id: '' }, status: 200, error: null, data: {}, form: null }
 }));
 
 const mockSignOut = vi.fn();
@@ -51,26 +29,26 @@ const mockListCalendars = vi.fn();
 const mockInitiateGoogleAuth = vi.fn();
 const mockInitiateOutlookAuth = vi.fn();
 
-vi.mock('$lib/auth.js', () => ({
+vi.mock('#lib/auth.js', () => ({
 	signOut: (...args) => mockSignOut(...args)
 }));
 
-vi.mock('$lib/live-updates.js', () => ({
+vi.mock('#lib/live-updates.js', () => ({
 	stop: () => Promise.resolve()
 }));
 
-vi.mock('$lib/services/integrations.js', () => ({
+vi.mock('#lib/services/integrations.js', () => ({
 	fetchIntegrations: (...args) => mockFetchIntegrations(...args),
 	disconnectIntegrations: (...args) => mockDisconnectIntegrations(...args),
 	fetchCalendarRecovery: () => Promise.resolve({ data: null, error: null })
 }));
 
-vi.mock('$lib/services/calendar-settings.js', () => ({
+vi.mock('#lib/services/calendar-settings.js', () => ({
 	getCalendarSettings: (...args) => mockGetCalendarSettings(...args),
 	updateCalendarSettings: (...args) => mockUpdateCalendarSettings(...args)
 }));
 
-vi.mock('$lib/api/backend.js', () => ({
+vi.mock('#lib/api/backend.js', () => ({
 	listCalendars: (...args) => mockListCalendars(...args),
 	initiateGoogleAuth: (...args) => mockInitiateGoogleAuth(...args),
 	initiateOutlookAuth: (...args) => mockInitiateOutlookAuth(...args)
@@ -83,12 +61,12 @@ const mockDeleteSenderRule = vi.fn();
 const mockFetchEmailFolders = vi.fn();
 const mockUpdateEmailFolder = vi.fn();
 
-vi.mock('$lib/services/email-folders.js', () => ({
+vi.mock('#lib/services/email-folders.js', () => ({
 	fetchEmailFolders: (...args) => mockFetchEmailFolders(...args),
 	updateEmailFolder: (...args) => mockUpdateEmailFolder(...args)
 }));
 
-vi.mock('$lib/services/sender-rules.js', () => ({
+vi.mock('#lib/services/sender-rules.js', () => ({
 	fetchSenderRules: (...args) => mockFetchSenderRules(...args),
 	createSenderRule: (...args) => mockCreateSenderRule(...args),
 	deleteSenderRule: (...args) => mockDeleteSenderRule(...args)

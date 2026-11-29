@@ -13,8 +13,8 @@
  * through the API, so a lost message costs latency, never correctness.
  */
 
-import { getAccessToken, refresh } from '$lib/auth.js';
-import { getApiBaseUrl } from '$lib/api/http.js';
+import { getAccessToken, refresh } from '#lib/auth.js';
+import { getApiBaseUrl } from '#lib/api/http.js';
 
 /**
  * @typedef {{resource: string, operation: string, entity_id?: string, occurred_at?: string}} LiveInvalidation

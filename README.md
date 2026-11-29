@@ -124,7 +124,7 @@ built and checked by `.github/workflows/image.yml`.
 
 ### Stack
 
-- **Web:** SvelteKit 2, Svelte 5, DaisyUI
+- **Web:** SvelteKit 3, Svelte 5, DaisyUI
 - **Backend:** Python, FastAPI, Pydantic
 - **Data:** SQLite (WAL, one writer), files on disk
 - **AI:** multimodal, multi-provider LLM gateway; production runs one Anthropic model

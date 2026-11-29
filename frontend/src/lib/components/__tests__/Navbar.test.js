@@ -4,25 +4,14 @@ import { render, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { writable } from 'svelte/store';
 
-// Mock $app/stores with writable so we can change pathname
-const mockPage = writable({
-	url: { pathname: '/app' },
-	params: {},
-	route: { id: '' },
-	status: 200,
-	error: null,
-	data: {},
-	form: null
-});
-
-vi.mock('$app/stores', () => ({
-	page: mockPage
+vi.mock('$app/state', () => ({
+	page: { url: { pathname: '/app' }, params: {}, route: { id: '' }, status: 200, error: null, data: {}, form: null }
 }));
 
 // Mock the user store so importing Navbar never constructs the real
 // Supabase client (stores.js -> supabase.js needs env vars absent in CI).
 const mockUser = writable({ email: 'tester@example.com' });
-vi.mock('$lib/stores.js', () => ({
+vi.mock('#lib/stores.js', () => ({
 	user: mockUser
 }));
 
@@ -47,15 +36,6 @@ function getMobileHeader() {
 describe('Navbar', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockPage.set({
-			url: { pathname: '/app' },
-			params: {},
-			route: { id: '' },
-			status: 200,
-			error: null,
-			data: {},
-			form: null
-		});
 	});
 
 	it('renders the Selko brand name in both layouts', () => {

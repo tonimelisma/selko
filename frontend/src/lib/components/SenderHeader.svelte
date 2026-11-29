@@ -1,6 +1,6 @@
 <script>
 	import { _ } from 'svelte-i18n';
-	import { initialsFromEmail, senderAvatarTone } from '$lib/user-display.js';
+	import { initialsFromEmail, senderAvatarTone } from '#lib/user-display.js';
 	import InlineActionError from './InlineActionError.svelte';
 
 	let {

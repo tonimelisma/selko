@@ -1,23 +1,23 @@
 <script>
 	import { onDestroy, onMount } from 'svelte';
 	import { _ } from 'svelte-i18n';
-	import { fetchActivityEvents, getEvent } from '$lib/services/events.js';
+	import { fetchActivityEvents, getEvent } from '#lib/services/events.js';
 	import {
 		fetchEmailHistory,
 		fetchEmailProcessingState,
 		queueEmailReprocess
-	} from '$lib/services/email-history.js';
-	import { syncEventToCalendar, undoHistoryEvent } from '$lib/api/backend.js';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import EmptyState from '$lib/components/EmptyState.svelte';
-	import StateTag from '$lib/components/StateTag.svelte';
-	import PageHeader from '$lib/components/PageHeader.svelte';
-	import ErrorAlert from '$lib/components/ErrorAlert.svelte';
-	import InlineActionError from '$lib/components/InlineActionError.svelte';
-	import UndoConflictDialog from '$lib/components/UndoConflictDialog.svelte';
-	import { resolveEventSender } from '$lib/event-sender.js';
-	import { formatChangeValue } from '$lib/format-change-value.js';
-	import * as liveUpdates from '$lib/live-updates.js';
+	} from '#lib/services/email-history.js';
+	import { syncEventToCalendar, undoHistoryEvent } from '#lib/api/backend.js';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import StateTag from '#lib/components/StateTag.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import InlineActionError from '#lib/components/InlineActionError.svelte';
+	import UndoConflictDialog from '#lib/components/UndoConflictDialog.svelte';
+	import { resolveEventSender } from '#lib/event-sender.js';
+	import { formatChangeValue } from '#lib/format-change-value.js';
+	import * as liveUpdates from '#lib/live-updates.js';
 
 	/** @type {any[]} */
 	let events = $state([]);

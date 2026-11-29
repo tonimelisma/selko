@@ -1,10 +1,10 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
 
 /**
- * @typedef {import('$lib/types.js').Integration} Integration
- * @typedef {import('$lib/types.js').IntegrationRecovery} IntegrationRecovery
- * @typedef {import('$lib/errors.js').AppError} AppError
+ * @typedef {import('#lib/types.js').Integration} Integration
+ * @typedef {import('#lib/types.js').IntegrationRecovery} IntegrationRecovery
+ * @typedef {import('#lib/errors.js').AppError} AppError
  */
 
 /**

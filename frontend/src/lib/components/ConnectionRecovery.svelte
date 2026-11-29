@@ -1,15 +1,15 @@
 <script>
 	import { onMount } from 'svelte';
 	import { _ } from 'svelte-i18n';
-	import { fetchCalendarRecovery } from '$lib/services/integrations.js';
-	import { recoveryPlan } from '$lib/calendar-providers.js';
+	import { fetchCalendarRecovery } from '#lib/services/integrations.js';
+	import { recoveryPlan } from '#lib/calendar-providers.js';
 	import ErrorAlert from './ErrorAlert.svelte';
 
 	let { integrations = [], onauthorize } = $props();
 	let connectingProvider = $state('');
 	let connectError = $state('');
 
-	/** @type {import('$lib/types.js').IntegrationRecovery | null} */
+	/** @type {import('#lib/types.js').IntegrationRecovery | null} */
 	let recovery = $state(null);
 	/** @type {ReturnType<typeof setTimeout> | undefined} */
 	let pollTimer = $state(undefined);
@@ -29,13 +29,13 @@
 		return $_(`integrations.recovery.${plan.kind}`);
 	});
 
-	/** @param {import('$lib/types.js').IntegrationRecovery} r */
+	/** @param {import('#lib/types.js').IntegrationRecovery} r */
 	function isTerminal(r) {
 		return ['completed', 'completed_with_errors', 'failed', 'superseded'].includes(r.status);
 	}
 
 	/**
-	 * @param {import('$lib/types.js').IntegrationRecovery | null} r
+	 * @param {import('#lib/types.js').IntegrationRecovery | null} r
 	 * @returns {'none' | 'starting' | 'catchingUp' | 'caughtUp' | 'withErrors' | 'failed'}
 	 */
 	function recoveryState(r) {
@@ -51,7 +51,7 @@
 	let catchUpState = $derived(recoveryState(recovery));
 	let showCatchUp = $derived(['starting', 'catchingUp', 'caughtUp', 'withErrors', 'failed'].includes(catchUpState));
 	let catchUpNeedingAttention = $derived.by(() => {
-		const r = /** @type {import('$lib/types.js').IntegrationRecovery | null} */ (recovery);
+		const r = /** @type {import('#lib/types.js').IntegrationRecovery | null} */ (recovery);
 		if (!r) return 0;
 		// 7a: remaining_count is authoritative (withdrawn events no longer undercount it);
 		// fallback to discovered - completed - withdrawn for older rows lacking withdrawn_count.
@@ -104,7 +104,7 @@
 		};
 	});
 
-	/** @param {import('$lib/calendar-providers.js').RecoveryAction} action */
+	/** @param {import('#lib/calendar-providers.js').RecoveryAction} action */
 	function actionLabel(action) {
 		const provider = action.provider === 'outlook' ? 'Outlook' : 'Google';
 		return $_(`integrations.recovery.${action.verb}${provider}`);

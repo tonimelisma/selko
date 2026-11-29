@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
 
 /**
  * @typedef {Object} Attachment
@@ -15,7 +15,7 @@ import { toAppError } from '$lib/errors.js';
 /**
  * Fetch attachments for an email, by filename.
  * @param {string} emailId - The email UUID
- * @returns {Promise<{data: Attachment[], error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: Attachment[], error: import('#lib/errors.js').AppError | null}>}
  */
 export async function fetchAttachments(emailId) {
 	const { data, error } = await apiFetch(`/emails/${encodeURIComponent(emailId)}/attachments`);
@@ -34,7 +34,7 @@ export function isDownloadable(attachment) {
 /**
  * Fetch an attachment's bytes (with the Bearer token, so no token in a URL).
  * @param {string} attachmentId - The attachment UUID
- * @returns {Promise<{data: Blob | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: Blob | null, error: import('#lib/errors.js').AppError | null}>}
  */
 async function fetchAttachmentContent(attachmentId) {
 	const { data, error } = await apiFetch(`/attachments/${encodeURIComponent(attachmentId)}/content`, {
@@ -48,7 +48,7 @@ async function fetchAttachmentContent(attachmentId) {
 /**
  * Download an attachment: fetch it, then save it through a temporary link.
  * @param {Attachment} attachment
- * @returns {Promise<{error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{error: import('#lib/errors.js').AppError | null}>}
  */
 export async function downloadAttachment(attachment) {
 	const { data, error } = await fetchAttachmentContent(attachment.id);

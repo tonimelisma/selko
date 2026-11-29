@@ -5,7 +5,7 @@
 Selko reads a user's email (Gmail, Outlook), extracts calendar events with a multimodal LLM, lets
 the user review them in a web app, and writes approved events to Google Calendar or Outlook
 Calendar. It ships as one signed container image (`ghcr.io/tonimelisma/selko`): one Python 3.14
-process (FastAPI, in-process workers, the built SvelteKit 2 web app) over one SQLite file.
+process (FastAPI, in-process workers, the built SvelteKit 3 web app) over one SQLite file.
 Production is `https://api.selkoapp.com`. Backend tooling is `uv`; the web app is npm (Node ≥ 22.12).
 Architecture: [docs/architecture.md](docs/architecture.md). The software is proprietary (see
 `LICENSE`).

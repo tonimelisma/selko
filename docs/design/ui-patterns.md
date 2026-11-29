@@ -6,7 +6,7 @@ Shared conventions for the Selko web app. The cross-platform tokens live in
 [the brand guide](brand.md); the complete implementation brief is
 [the brand guide](brand.md) and `design/tokens.json`.
 
-**Tech stack:** SvelteKit 2 + Svelte 5 + Tailwind/DaisyUI 5.
+**Tech stack:** SvelteKit 3 + Svelte 5 + Tailwind/DaisyUI 5.
 
 ## Responsive strategy
 

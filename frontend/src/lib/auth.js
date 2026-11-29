@@ -10,7 +10,7 @@
  * BroadcastChannel and follow at once.
  */
 
-import { API_REQUEST_TIMEOUT_MS, getApiBaseUrl, parseApiError } from '$lib/api/http.js';
+import { API_REQUEST_TIMEOUT_MS, getApiBaseUrl, parseApiError } from '#lib/api/http.js';
 
 /**
  * @typedef {{ id: string, email: string }} AuthUser

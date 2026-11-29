@@ -67,10 +67,10 @@ inputs = [
     # svelte-check reads jsconfig.json; there is no tsconfig.json or
     # tailwind.config.js (themes live in src/app.css).
     "frontend/jsconfig.json",
-    "frontend/svelte.config.js",
     "frontend/vite.config.js",
     "frontend/vitest.config.js",
     "frontend/vitest.setup.js",
+    "frontend/vitest.app-state.js",
     "scripts/verify.sh",
 ]
 
@@ -90,7 +90,6 @@ inputs = [
     "frontend/static/**",
     "frontend/package.json",
     "frontend/package-lock.json",
-    "frontend/svelte.config.js",
     "frontend/vite.config.js",
     "pyproject.toml",
     "uv.lock",

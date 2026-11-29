@@ -9,12 +9,12 @@ const mockFetchPendingEventsWithSources = vi.fn();
 const mockUpdateEventStatus = vi.fn();
 const mockLiveUpdateCallbacks = new Map();
 
-vi.mock('$lib/services/integrations.js', () => ({
+vi.mock('#lib/services/integrations.js', () => ({
 	fetchIntegrations: (...args) => mockFetchIntegrations(...args),
 	fetchCalendarRecovery: () => Promise.resolve({ data: null, error: null })
 }));
 
-vi.mock('$lib/services/events.js', () => ({
+vi.mock('#lib/services/events.js', () => ({
 	fetchPendingEventsWithSources: (...args) => mockFetchPendingEventsWithSources(...args),
 	updateEventStatus: (...args) => mockUpdateEventStatus(...args),
 	isNewReviewEvent: (event) => event.review_status === 'pending_review' || event.status === 'pending_review',
@@ -22,7 +22,7 @@ vi.mock('$lib/services/events.js', () => ({
 	pendingEventProposal: (event) => (event.event_change_proposals || []).find((proposal) => proposal.status === 'pending') || null
 }));
 
-vi.mock('$lib/live-updates.js', () => ({
+vi.mock('#lib/live-updates.js', () => ({
 	subscribe: (resource, callback) => {
 		if (!mockLiveUpdateCallbacks.has(resource)) mockLiveUpdateCallbacks.set(resource, new Set());
 		mockLiveUpdateCallbacks.get(resource).add(callback);
@@ -38,7 +38,7 @@ async function emitLiveUpdate(resource) {
 const mockCreateSenderRule = vi.fn();
 const mockIgnoreSenderRetroactive = vi.fn();
 
-vi.mock('$lib/services/sender-rules.js', () => ({
+vi.mock('#lib/services/sender-rules.js', () => ({
 	createSenderRule: (...args) => mockCreateSenderRule(...args),
 	ignoreSenderRetroactive: (...args) => mockIgnoreSenderRetroactive(...args)
 }));
@@ -48,7 +48,7 @@ const mockInitiateGoogleAuth = vi.fn();
 const mockInitiateOutlookAuth = vi.fn();
 const mockUndoHistoryEvent = vi.fn();
 
-vi.mock('$lib/api/backend.js', () => ({
+vi.mock('#lib/api/backend.js', () => ({
 	syncEventToCalendar: (...args) => mockSyncEventToCalendar(...args),
 	initiateGoogleAuth: (...args) => mockInitiateGoogleAuth(...args),
 	initiateOutlookAuth: (...args) => mockInitiateOutlookAuth(...args),

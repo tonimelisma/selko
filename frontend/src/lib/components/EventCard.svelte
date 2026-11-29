@@ -1,7 +1,7 @@
 <script>
 	import { tick } from 'svelte';
 	import { _ } from 'svelte-i18n';
-	import { formatEventDateTime } from '$lib/format-event-datetime.js';
+	import { formatEventDateTime } from '#lib/format-event-datetime.js';
 	import StateTag from './StateTag.svelte';
 	import InlineActionError from './InlineActionError.svelte';
 

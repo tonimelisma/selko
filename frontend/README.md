@@ -22,7 +22,7 @@ The full route map is [`docs/design/client-api.md`](../docs/design/client-api.md
 
 ## Tech Stack
 
-- **Framework**: SvelteKit 2, Svelte 5 (runes)
+- **Framework**: SvelteKit 3, Svelte 5 (runes)
 - **CSS**: Tailwind CSS v4 + DaisyUI (themes in `src/app.css`)
 - **Testing**: Vitest (unit), Playwright (screenshots, e2e)
 

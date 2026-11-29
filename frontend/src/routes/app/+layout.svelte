@@ -2,11 +2,11 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { _ } from 'svelte-i18n';
-	import { user, loading, authUnavailable, retryAuth } from '$lib/stores.js';
-	import { signOut } from '$lib/auth.js';
-	import Navbar from '$lib/components/Navbar.svelte';
-	import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-	import * as liveUpdates from '$lib/live-updates.js';
+	import { user, loading, authUnavailable, retryAuth } from '#lib/stores.js';
+	import { signOut } from '#lib/auth.js';
+	import Navbar from '#lib/components/Navbar.svelte';
+	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+	import * as liveUpdates from '#lib/live-updates.js';
 
 	let { children } = $props();
 	/** @type {any} */

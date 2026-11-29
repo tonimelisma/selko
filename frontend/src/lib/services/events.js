@@ -1,10 +1,10 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
 
 /**
- * @typedef {import('$lib/types.js').CalendarEvent} CalendarEvent
- * @typedef {import('$lib/types.js').EventStatus} EventStatus
- * @typedef {import('$lib/errors.js').AppError} AppError
+ * @typedef {import('#lib/types.js').CalendarEvent} CalendarEvent
+ * @typedef {import('#lib/types.js').EventStatus} EventStatus
+ * @typedef {import('#lib/errors.js').AppError} AppError
  */
 
 /** Largest page `GET /events/activity` accepts. */

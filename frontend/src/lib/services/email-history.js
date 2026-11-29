@@ -1,6 +1,6 @@
-import { apiFetch } from '$lib/api/client.js';
-import { toAppError } from '$lib/errors.js';
-import { reprocessEmail } from '$lib/api/backend.js';
+import { apiFetch } from '#lib/api/client.js';
+import { toAppError } from '#lib/errors.js';
+import { reprocessEmail } from '#lib/api/backend.js';
 
 const MAX_PAGE = 500;
 
@@ -9,7 +9,7 @@ const MAX_PAGE = 500;
  * failed emails, plus skipped calendar invites (kept as the audit trail).
  * Each row carries the event sources and their events' outcomes.
  * @param {{limit?: number, offset?: number}} [options]
- * @returns {Promise<{data: any[], count: number | null, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: any[], count: number | null, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function fetchEmailHistory(options = {}) {
 	const { limit = 20, offset = 0 } = options;
@@ -33,7 +33,7 @@ export async function queueEmailReprocess(emailId) {
  * Fetch only the processing fields needed while a user-initiated reprocess is
  * running. Keeping this narrow avoids refreshing the whole History page.
  * @param {string} emailId
- * @returns {Promise<{data: any, error: import('$lib/errors.js').AppError | null}>}
+ * @returns {Promise<{data: any, error: import('#lib/errors.js').AppError | null}>}
  */
 export async function fetchEmailProcessingState(emailId) {
 	const { data, error } = await apiFetch(`/emails/${encodeURIComponent(emailId)}/processing-state`);

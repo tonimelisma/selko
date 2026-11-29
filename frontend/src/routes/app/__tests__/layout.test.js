@@ -1,50 +1,25 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { writable, readable } from 'svelte/store';
+import { writable } from 'svelte/store';
 
 // Create controllable stores
 const mockUser = writable(null);
 const mockLoading = writable(true);
 
-// Mock SvelteKit navigation and stores together
-// (vitest resolves both $app/navigation and $app/stores to the same module)
 const mockGoto = vi.fn();
-const mockPage = writable({
-	url: { pathname: '/app' },
-	params: {},
-	route: { id: '' },
-	status: 200,
-	error: null,
-	data: {},
-	form: null
-});
-
 vi.mock('$app/navigation', () => ({
-	goto: (...args) => mockGoto(...args),
-	// Also export $app/stores exports since they resolve to the same file
-	page: mockPage,
-	navigating: readable(null),
-	updated: {
-		subscribe: readable(false).subscribe,
-		check: vi.fn()
-	}
+	goto: (...args) => mockGoto(...args)
 }));
 
-vi.mock('$app/stores', () => ({
-	goto: (...args) => mockGoto(...args),
-	page: mockPage,
-	navigating: readable(null),
-	updated: {
-		subscribe: readable(false).subscribe,
-		check: vi.fn()
-	}
+vi.mock('$app/state', () => ({
+	page: { url: { pathname: '/app' }, params: {}, route: { id: '' }, status: 200, error: null, data: {}, form: null }
 }));
 
 // Mock stores
 const mockUnavailable = writable(false);
 const mockRetryAuth = vi.fn();
-vi.mock('$lib/stores.js', () => ({
+vi.mock('#lib/stores.js', () => ({
 	user: mockUser,
 	loading: mockLoading,
 	authUnavailable: mockUnavailable,
@@ -53,7 +28,7 @@ vi.mock('$lib/stores.js', () => ({
 
 // Mock auth and live updates
 const mockSignOut = vi.fn();
-vi.mock('$lib/auth.js', () => ({
+vi.mock('#lib/auth.js', () => ({
 	signOut: (...args) => mockSignOut(...args)
 }));
 const mockLive = {
@@ -61,7 +36,7 @@ const mockLive = {
 	stop: vi.fn().mockResolvedValue(undefined),
 	catchUp: vi.fn()
 };
-vi.mock('$lib/live-updates.js', () => ({
+vi.mock('#lib/live-updates.js', () => ({
 	start: (...args) => mockLive.start(...args),
 	stop: (...args) => mockLive.stop(...args),
 	catchUp: (...args) => mockLive.catchUp(...args)

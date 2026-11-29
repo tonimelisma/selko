@@ -1,26 +1,19 @@
 <script>
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { _ } from 'svelte-i18n';
-	import { user } from '$lib/stores.js';
-	import { initialsFromEmail } from '$lib/user-display.js';
+	import { user } from '#lib/stores.js';
+	import { initialsFromEmail } from '#lib/user-display.js';
 	import LogoMark from './LogoMark.svelte';
 
 	let { onLogout } = $props();
 
-	let currentPath = $state('/app');
+	let currentPath = $derived(page.url.pathname);
 	let currentUserEmail = $state('');
 
 	$effect(() => {
-		const unsubscribePage = page.subscribe((value) => {
-			currentPath = value.url.pathname;
-		});
-		const unsubscribeUser = user.subscribe((value) => {
+		return user.subscribe((value) => {
 			currentUserEmail = value?.email || '';
 		});
-		return () => {
-			unsubscribePage();
-			unsubscribeUser();
-		};
 	});
 
 	let navLinks = $derived([

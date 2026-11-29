@@ -1,13 +1,13 @@
 <script>
 	import { onMount } from 'svelte';
 	import { _ } from 'svelte-i18n';
-	import { fetchSenderRules, createSenderRule, deleteSenderRule } from '$lib/services/sender-rules.js';
+	import { fetchSenderRules, createSenderRule, deleteSenderRule } from '#lib/services/sender-rules.js';
 	import ConfirmModal from './ConfirmModal.svelte';
 	import ErrorAlert from './ErrorAlert.svelte';
 	import InlineActionError from './InlineActionError.svelte';
 	import RemovableChip from './RemovableChip.svelte';
 
-	/** @type {import('$lib/services/sender-rules.js').SenderRule[]} */
+	/** @type {import('#lib/services/sender-rules.js').SenderRule[]} */
 	let rules = $state([]);
 	let isLoading = $state(true);
 	let loadError = $state('');
@@ -50,10 +50,10 @@
 		formError = '';
 
 		const input = newSenderInput.trim();
-		/** @type {{ sender_email?: string, sender_domain?: string, action: import('$lib/services/sender-rules.js').SenderRuleAction }} */
+		/** @type {{ sender_email?: string, sender_domain?: string, action: import('#lib/services/sender-rules.js').SenderRuleAction }} */
 		const rule = input.includes('@')
-			? { sender_email: input, action: /** @type {import('$lib/services/sender-rules.js').SenderRuleAction} */ (newAction) }
-			: { sender_domain: input, action: /** @type {import('$lib/services/sender-rules.js').SenderRuleAction} */ (newAction) };
+			? { sender_email: input, action: /** @type {import('#lib/services/sender-rules.js').SenderRuleAction} */ (newAction) }
+			: { sender_domain: input, action: /** @type {import('#lib/services/sender-rules.js').SenderRuleAction} */ (newAction) };
 
 		const result = await createSenderRule(rule);
 		if (result.error) {
@@ -66,7 +66,7 @@
 		isAdding = false;
 	}
 
-	/** @param {import('$lib/services/sender-rules.js').SenderRule} rule */
+	/** @param {import('#lib/services/sender-rules.js').SenderRule} rule */
 	function handleDeleteRequest(rule) {
 		if (isDeleting) return;
 		deleteTargetId = rule.id;

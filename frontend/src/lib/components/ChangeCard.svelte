@@ -1,6 +1,6 @@
 <script>
 	import { _ } from 'svelte-i18n';
-	import { formatChangeValue } from '$lib/format-change-value.js';
+	import { formatChangeValue } from '#lib/format-change-value.js';
 	import StateTag from './StateTag.svelte';
 	import InlineActionError from './InlineActionError.svelte';
 

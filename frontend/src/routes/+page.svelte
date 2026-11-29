@@ -1,11 +1,11 @@
 <script>
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { user, loading } from '$lib/stores.js';
-	import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
+	import { user, loading } from '#lib/stores.js';
+	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 
 	let isLoading = $state(true);
-	/** @type {import('$lib/types.js').AuthUser | null} */
+	/** @type {import('#lib/types.js').AuthUser | null} */
 	let currentUser = $state(null);
 
 	onMount(() => {

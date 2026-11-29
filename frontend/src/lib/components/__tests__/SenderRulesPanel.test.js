@@ -7,7 +7,7 @@ const mockFetchSenderRules = vi.fn();
 const mockCreateSenderRule = vi.fn();
 const mockDeleteSenderRule = vi.fn();
 
-vi.mock('$lib/services/sender-rules.js', () => ({
+vi.mock('#lib/services/sender-rules.js', () => ({
 	fetchSenderRules: (...args) => mockFetchSenderRules(...args),
 	createSenderRule: (...args) => mockCreateSenderRule(...args),
 	deleteSenderRule: (...args) => mockDeleteSenderRule(...args)
