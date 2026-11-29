@@ -20,6 +20,19 @@ page, while message acquisition, attachment storage, and downstream LLM work
 retry independently. A run's `provider_ids_seen`, `items_inserted` and
 `items_existing` are the data layer's own page totals, summed.
 
+An idle pass is cheap by construction. Gmail asks History once and writes
+nothing when it is empty. An Outlook pass asks every included folder's delta,
+and the folders that came back empty with a new delta link are stored together
+in one write at the end of the pass; a link Graph handed back unchanged is not
+written. The lease is renewed before every page write, and otherwise once a
+third of the lease has passed, so a long pass over quiet folders still keeps it.
+(It was a heartbeat and a write per folder: 84 write transactions for a 40-folder
+mailbox, every poll.) Each run logs one `ingestion_sync_run` line with its
+`duration_ms`, the process CPU spent meanwhile (`cpu_ms`) and its database
+counters (`db_blocks`, `db_statements`, `db_rows`, `db_vm_kops`, `db_file_kib`,
+`db_disk_kib`, `db_wall_ms`, `db_cpu_ms`; `selko.db.stats`): a slow idle sync
+whose `db_wall_ms` is small spent its time waiting on the provider, not the disk.
+
 Folder discovery (at most once per `email_folder_refresh_seconds`) runs off the
 event loop and classifies each new or renamed user folder by name and path with
 the runtime's LLM gateway (`IngestionRuntime._gateway`, built lazily); when the

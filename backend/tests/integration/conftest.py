@@ -23,16 +23,6 @@ def pytest_collection_modifyitems(items):
             item.add_marker(pytest.mark.integration)
 
 
-@pytest.fixture(autouse=True)
-def reset_fastapi_config_cache():
-    """FastAPI's get_config() is lru_cached; clear it around every test."""
-    from selko.api.deps import get_config
-
-    get_config.cache_clear()
-    yield
-    get_config.cache_clear()
-
-
 @pytest.fixture(scope="session")
 def development_config():
     return load_config(env_override="development")

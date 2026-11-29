@@ -8,7 +8,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from selko.api.deps import get_config
 from selko.api.schemas.common import (
     EgressOperationResponse,
     ErrorCode,
@@ -19,12 +18,13 @@ from selko.api.schemas.common import (
     HealthResponse,
     error_detail,
 )
-from selko.config import Config, load_config
+from selko.config import Config, get_config
 from selko.db import health as db_health
 from selko.db import integrations as db_integrations
 from selko.services.auth import get_service_client
 from selko.services.egress import egress_snapshot
 from selko.services.resolution_metrics import resolution_metrics
+from selko.services import startup_timing
 from selko.services.request_metrics import request_metrics
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ router = APIRouter(tags=["health"])
 
 def _health_work_state() -> dict[str, Any]:
     """The ``health_work_state`` roll-up from the process database."""
-    cfg = load_config()
+    cfg = get_config()
     client = get_service_client(cfg)
     return db_health.health_work_state(
         client, int(cfg.email_health_warning_seconds or 1800)
@@ -59,7 +59,7 @@ def _work_state_status() -> str:
 def _pending_email_metrics() -> dict[str, int | None]:
     """Return queue age gauges without exposing email identity or content."""
     try:
-        return db_health.pending_email_metrics(get_service_client(load_config()))
+        return db_health.pending_email_metrics(get_service_client(get_config()))
     except Exception:
         logger.exception("Resolution queue health snapshot failed")
         return {"pending_emails": None, "oldest_pending_age_seconds": None}
@@ -110,6 +110,17 @@ def memory_snapshot(proc_status: str = "/proc/self/status", cgroup: str = "/sys/
     return fields
 
 
+@router.get("/health/live")
+async def liveness(config: Config = Depends(get_config)) -> dict[str, Any]:
+    """The process is up and its event loop answers: nothing else.
+
+    The image's HEALTHCHECK calls this every 30 s. It reads no database page
+    and no file, so a disk busy with another service's work cannot make a
+    serving Selko look unhealthy; ``/health`` is the full roll-up.
+    """
+    return {"status": "ok", "build_sha": config.build_sha}
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health_check(config: Config = Depends(get_config)) -> HealthResponse:
     """Basic health check endpoint.
@@ -117,9 +128,13 @@ async def health_check(config: Config = Depends(get_config)) -> HealthResponse:
     Returns 200 OK if the API is running.
     """
     resolution = resolution_metrics.snapshot()
-    resolution.update(_pending_email_metrics())
+    # The two reads run in a worker thread: a page that waits on a busy disk
+    # must not hold the event loop, which serves every other request.
+    pending, status_ = await asyncio.to_thread(lambda: (_pending_email_metrics(), _work_state_status()))
+    resolution.update(pending)
+    startup_timing.first_health_ok()
     return HealthResponse(
-        status=_work_state_status(),
+        status=status_,
         build_sha=config.build_sha,
         started_at=resolution_metrics.started_at.isoformat(),
         requests=request_metrics.snapshot(),
@@ -211,7 +226,7 @@ async def health_ingestion_check(request: Request) -> HealthIngestionResponse:
         # worker is running. Returning a bare "ok" asserted that ingestion was
         # fine on the strength of nobody looking; staging could hold
         # dead-lettered work and this endpoint would still say ok.
-        counts = _work_state_counts()
+        counts = await asyncio.to_thread(_work_state_counts)
         return HealthIngestionResponse(
             status=_status_from_work_state(counts),
             background_processing_enabled=False,
@@ -220,7 +235,7 @@ async def health_ingestion_check(request: Request) -> HealthIngestionResponse:
         )
 
     try:
-        snapshot = ingestion_runtime.health_snapshot()
+        snapshot = await asyncio.to_thread(ingestion_runtime.health_snapshot)
     except Exception:
         logger.exception("Ingestion health snapshot failed")
         return HealthIngestionResponse(
@@ -314,7 +329,7 @@ async def health_egress_check(request: Request) -> HealthEgressResponse:
         # Best-effort mailbox count; failure degrades to total per day
         mailbox_count = 1
         try:
-            count = db_integrations.count_active_mailboxes(get_service_client(load_config()))
+            count = db_integrations.count_active_mailboxes(get_service_client(get_config()))
             if count > 0:
                 mailbox_count = count
         except Exception:

@@ -327,14 +327,16 @@ class EmailIngestionRepository:
         *,
         cursor: str | None = None,
         folder_id: str | None = None,
+        folder_cursors: dict[str, str] | None = None,
     ) -> dict[str, int]:
-        """Persist one bounded provider page before exposing its cursor."""
+        """Persist one bounded provider page before exposing its cursor (and
+        any empty folders' ``folder_cursors``)."""
         page = _normalize_provider_page(items)
         if len(page) > MAX_PAGE_ITEMS:
             raise ValueError(f"provider page exceeds {MAX_PAGE_ITEMS} identities")
         row = await self._call(
             "upsert discovered email items", email_sync.upsert_discovered_email_items,
-            claim.integration_id, claim.run_id, page, cursor, folder_id,
+            claim.integration_id, claim.run_id, page, cursor, folder_id, folder_cursors,
         )
         return dict(row) if row else {"items_inserted": 0, "items_existing": 0, "provider_ids_seen": 0}
 

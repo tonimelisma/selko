@@ -15,7 +15,7 @@ What Selko does today, as EARS sentences with `SEL-NNN` IDs, each verified by ta
 - [Calendar delivery (SEL-300..399)](requirements/calendar.md)
 - [Accounts, ownership and integrations (SEL-400..499)](requirements/accounts.md)
 - [Web app (SEL-500..599)](requirements/web.md)
-- [Platform and operations (SEL-600..699)](requirements/operations.md)
+- [Platform and operations (SEL-600..699, SEL-800..)](requirements/operations.md)
 - [Privacy and secrets (SEL-700..799)](requirements/privacy.md)
 
 ## Design
@@ -70,6 +70,7 @@ One doc per module; each starts with `GOVERNS:` naming the paths it describes.
 - [2026-01-21-gmail-synchronization](research/2026-01-21-gmail-synchronization.md)
 - [Gemini setup for email analysis (2026-02-15)](research/2026-02-15-gemini-email-analysis-setup.md)
 - [Production breakage by root cause (2026-08-22)](research/2026-08-22-production-breakage-root-causes.md)
+- [What an idle Selko reads from disk (2026-11-29)](research/2026-11-29-idle-disk-reads.md)
 
 ## History
 

@@ -177,6 +177,27 @@ memory="$(curl -fsS "$BASE/health" | json 'd["memory"]')"
 (( $(curl -fsS "$BASE/health" | json 'd["memory"]["rss_bytes"] or 0') > 0 )) || fail "/health reports no resident memory: $memory"
 pass "memory $usage (limit 400 MiB); /health reports it: $memory"
 
+# The image's own HEALTHCHECK: what Docker runs every 30 s. It must start no
+# Python (a Python start took 10-25 s on a busy disk) and must not read the
+# database; run it as Docker does, then wait for Docker to call the container
+# healthy (its first check runs one interval after the start).
+check="$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$CURRENT")"
+grep -q python <<<"$check" && fail "the HEALTHCHECK starts Python: $check"
+grep -q '/health/live' <<<"$check" || fail "the HEALTHCHECK does not ask /health/live: $check"
+[[ "$(json 'd[0]' <<<"$check")" == "CMD" ]] || fail "the HEALTHCHECK is not an exec-form CMD: $check"
+args=()
+while IFS= read -r arg; do args+=("$arg"); done < <(json '"\n".join(d[1:])' <<<"$check")
+started="$(date +%s%N)"
+docker exec "$CURRENT" "${args[@]}" || fail "the HEALTHCHECK command fails in the running container"
+took_ms=$(( ($(date +%s%N) - started) / 1000000 ))
+for _ in $(seq 1 60); do
+  [[ "$(docker inspect -f '{{.State.Health.Status}}' "$CURRENT")" == "healthy" ]] && break
+  sleep 1
+done
+[[ "$(docker inspect -f '{{.State.Health.Status}}' "$CURRENT")" == "healthy" ]] \
+  || fail "Docker does not call the container healthy: $(docker inspect -f '{{json .State.Health}}' "$CURRENT")"
+pass "HEALTHCHECK: no Python, /health/live, ${took_ms} ms by docker exec; Docker reports healthy"
+
 # --- 2. a database imported from Postgres -------------------------------------
 
 if [[ -n "$IMPORTED_DB" ]]; then

@@ -20,9 +20,13 @@ docs carry the detail ([data layer](../../docs/design/data-layer.md),
   `YYYY-MM-DDTHH:MM:SS.ffffffZ` text; tables are `STRICT`; JSON columns are
   `CHECK (json_valid(...))`.
 - **Migrations** live in `backend/selko/db/migrations/` and apply at startup with a hash-checked
-  ledger and a `VACUUM INTO` backup before each. A migration is done when a test has exercised what
-  it adds against a real file; one that touches a populated table also runs on the imported fixture
-  (`backend/tests/fixtures/imported_from_postgres.sql`).
+  ledger and a paced sequential copy (`selko.db.migrate.backup_copy`) before each. A migration is
+  done when a test has exercised what it adds against a real file; one that touches a populated
+  table also runs on the imported fixture (`backend/tests/fixtures/imported_from_postgres.sql`).
+- **Idle paths read through indexes.** What runs while nothing happens (the `/health` roll-up, the
+  incident evaluation after each sync, the startup lease release) never scans a table that grows
+  with mail (`backend/tests/db/test_idle_query_plans.py`); read the `db_minute:` and
+  `slow_statement` log lines (`selko.db.stats`) before guessing what the process reads.
 - **Typed errors, not driver errors**: catch `selko.db.errors` (`NotFound`, `NotOwned`,
   `UniqueViolation`, `DbBusy`, …).
 - **Ownership is the `user_id` argument** of every public `selko.db` function that touches a

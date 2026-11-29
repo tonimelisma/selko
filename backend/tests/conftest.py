@@ -45,6 +45,14 @@ def pytest_configure(config):
     )
 
 
+@pytest.fixture(autouse=True)
+def fresh_process_config():
+    """get_config() keeps the process's configuration; each test builds its own."""
+    config_module.get_config.cache_clear()
+    yield
+    config_module.get_config.cache_clear()
+
+
 def pytest_unconfigure(config):
     env_root = getattr(config, "_selko_env_root", None)
     if env_root is not None:

@@ -190,6 +190,8 @@ npm --prefix frontend run test:unit             # web unit tests
 npm --prefix frontend run check                 # svelte-check
 ./scripts/capture-all-screenshots.sh web        # web screenshots after a UI change
 ./scripts/check-production-health.sh [<url>]    # health invariants (default production)
+uv run python scripts/idle-io/make_db.py <dir>   # a synthetic production-shaped database (~300 MB)
+uv run python scripts/idle-io/measure.py <dir> [--cgroup NAME]   # idle reads, syncs, /health over it
 uv run uvicorn selko.api.app:app --port 8000    # local server over SELKO_DATA_DIR
 uv run python -m selko.admin migrate | delete-account <uuid> | seed-demo <email>
 uv run python -m backend.tests.eval.run_eval --fixture <category/name>   # LLM evals (needs the vault keys)
@@ -207,7 +209,10 @@ npm dependencies and Docker, and writes a local `.env` (a random `SELKO_JWT_SECR
 Key settings: `SELKO_DATA_DIR`, `SELKO_JWT_SECRET` (at least 32 bytes) and
 `SELKO_JWT_SECRET_PREVIOUS` during a rotation, `ALLOWED_ORIGINS`, `API_PUBLIC_URL`,
 `FRONTEND_URL`, `ENABLE_BACKGROUND_PROCESSING`, `GIT_COMMIT_SHA` (set by the image build, published
-by `/health`). `.env` is local development; `.env.example` is the template.
+by `/health`). `.env` is local development; `.env.example` is the template. The process builds its
+settings once (`selko.config.get_config`); `load_config()` builds a fresh one for tests and tools.
+Optional, with defaults: `SELKO_SLOW_QUERY_MS` (200; slow-statement log lines with their plan) and
+`SELKO_BACKUP_MAX_MIB_PER_SECOND` (16; the pace of the copy before a migration).
 
 LLM provider keys and the Google and Microsoft OAuth clients come from Azure Key Vault, read by
 `backend/selko/keyvault.py` at startup ([ADR 0013](docs/adr/0013-keys-from-key-vault-at-startup.md)):

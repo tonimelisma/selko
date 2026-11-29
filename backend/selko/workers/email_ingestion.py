@@ -12,6 +12,7 @@ from typing import Any, Callable, Iterable
 
 from selko.config import Config
 from selko.db import attachments as db_attachments
+from selko.db import stats as db_stats
 from selko.db import email_sync
 from selko.db import emails as db_emails
 from selko.db.connection import Database
@@ -192,15 +193,24 @@ class EmailIngestionWorker:
             pass
 
     async def run_sync_once(self) -> bool:
-        claim = await self.repository.claim_due_sync(self.worker_id)
+        with db_stats.measure("sync.claim"):
+            claim = await self.repository.claim_due_sync(self.worker_id)
         if not claim:
             return await self.run_reconciliation_once()
+        with db_stats.measure(f"sync.{claim.provider}") as counters:
+            await self._run_sync(claim, counters)
+        with db_stats.measure("sync.health_evaluation"):
+            await self._evaluate_health_on_activity()
+        return True
+
+    async def _run_sync(self, claim: SyncClaim, counters: db_stats.Counters) -> None:
         started_at = time.monotonic()
+        cpu_started = time.process_time()
         try:
             totals = await self.discover(claim)
             if not await self.repository.complete_sync(claim, self.worker_id):
                 logger.warning("Email sync completion lost lease provider=%s", claim.provider)
-            self._log_sync_run(claim, started_at, totals=totals)
+            self._log_sync_run(claim, started_at, totals=totals, counters=counters, cpu_started=cpu_started)
         except Exception as exc:
             if isinstance(exc, GraphHttpError):
                 record_graph_failure(
@@ -214,20 +224,29 @@ class EmailIngestionWorker:
                 )
             logger.warning("Email sync failed provider=%s code=%s", claim.provider, safe_error_code(exc))
             await self.repository.fail_sync(claim, self.worker_id, exc)
-            self._log_sync_run(claim, started_at, error_code=safe_error_code(exc))
-        await self._evaluate_health_on_activity()
-        return True
+            self._log_sync_run(
+                claim, started_at, error_code=safe_error_code(exc), counters=counters, cpu_started=cpu_started
+            )
 
     async def run_reconciliation_once(self) -> bool:
-        claim = await self.repository.claim_due_reconciliation(self.worker_id)
+        with db_stats.measure("reconcile.claim"):
+            claim = await self.repository.claim_due_reconciliation(self.worker_id)
         if not claim:
             return False
+        with db_stats.measure(f"reconcile.{claim.provider}") as counters:
+            await self._run_reconciliation(claim, counters)
+        with db_stats.measure("sync.health_evaluation"):
+            await self._evaluate_health_on_activity()
+        return True
+
+    async def _run_reconciliation(self, claim: SyncClaim, counters: db_stats.Counters) -> None:
         started_at = time.monotonic()
+        cpu_started = time.process_time()
         try:
             days = self.config.email_reconcile_weekly_days if claim.run_kind == "weekly_reconcile" else self.config.email_reconcile_daily_days
             totals = await self.reconcile(claim, days)
             await self.repository.complete_sync(claim, self.worker_id, reconciled=True)
-            self._log_sync_run(claim, started_at, totals=totals)
+            self._log_sync_run(claim, started_at, totals=totals, counters=counters, cpu_started=cpu_started)
         except Exception as exc:
             # 8e: record Graph failures during reconciliation too (most likely to hit throttling)
             if isinstance(exc, GraphHttpError):
@@ -242,9 +261,9 @@ class EmailIngestionWorker:
                 )
             logger.warning("Email reconcile failed provider=%s code=%s", claim.provider, safe_error_code(exc))
             await self.repository.fail_sync(claim, self.worker_id, exc)
-            self._log_sync_run(claim, started_at, error_code=safe_error_code(exc))
-        await self._evaluate_health_on_activity()
-        return True
+            self._log_sync_run(
+                claim, started_at, error_code=safe_error_code(exc), counters=counters, cpu_started=cpu_started
+            )
 
     async def _evaluate_health_on_activity(self) -> None:
         """Reconcile operational incidents only after durable work activity."""
@@ -262,28 +281,36 @@ class EmailIngestionWorker:
         *,
         totals: dict[str, int] | None = None,
         error_code: str | None = None,
+        counters: db_stats.Counters | None = None,
+        cpu_started: float | None = None,
     ) -> None:
         """Emit one structured log line per completed sync run.
 
-        Stable key/value shape so Render log search can answer "is ingestion
-        moving" without a metrics backend. Never logs subjects, addresses,
-        message ids or tokens — the existing safe-payload discipline in
-        email_sync_health.py is the standard.
+        Stable key/value shape so log search can answer "is ingestion moving"
+        and "what did it cost" without a metrics backend: the run's wall time,
+        the process CPU time spent meanwhile (``cpu_ms``; other work running at
+        the same time counts too) and the run's own database counters
+        (selko.db.stats). Never logs subjects, addresses, message ids or
+        tokens — the existing safe-payload discipline in email_sync_health.py
+        is the standard.
         """
         duration_ms = int((time.monotonic() - started_at) * 1000)
+        cpu_ms = int((time.process_time() - cpu_started) * 1000) if cpu_started is not None else -1
         totals = totals or {}
         logger.info(
             "ingestion_sync_run"
-            " run_kind=%s provider=%s duration_ms=%d"
+            " run_kind=%s provider=%s duration_ms=%d cpu_ms=%d"
             " provider_ids_seen=%d items_inserted=%d items_existing=%d"
-            " error_code=%s",
+            " error_code=%s %s",
             claim.run_kind,
             claim.provider,
             duration_ms,
+            cpu_ms,
             int(totals.get("provider_ids_seen") or 0),
             int(totals.get("items_inserted") or 0),
             int(totals.get("items_existing") or 0),
             error_code or "",
+            (counters or db_stats.Counters()).format(),
         )
 
     async def discover(self, claim: SyncClaim) -> dict[str, int]:
@@ -545,6 +572,11 @@ class EmailIngestionWorker:
                 pass
         rows = email_sync.folders_for_integration(self.client, claim.integration_id, "outlook")
         failures: list[BaseException] = []
+        # Folders whose delta came back empty with a new link: stored together
+        # at the end of the pass, in one write. A link Graph handed back
+        # unchanged is not written at all. Losing these to a crash costs only
+        # asking Graph for the same empty delta again.
+        empty_folder_cursors: dict[str, str] = {}
         since = datetime.now(timezone.utc) - timedelta(days=lookback_days or 14)
         # 6b deliberately does not bound the Outlook pass. The quota cliff it
         # addresses is Gmail-specific: Gmail discovery costs one extra metadata
@@ -557,9 +589,17 @@ class EmailIngestionWorker:
         # not have. Per-message identity filtering is also unavailable here: a
         # message in two folders must be seen under both so upsert_discovered
         # can union its provider_folder_ids.
+        # The lease is renewed before every page write; a folder with nothing
+        # to write renews it only once a third of the lease has passed, so a
+        # slow pass over many quiet folders still keeps it.
+        heartbeat_every = max(float(self.config.email_lease_seconds) / 3, 1.0)
+        last_heartbeat = time.monotonic()
         for folder in rows:
             if not folder.get("is_included") or not folder.get("is_scannable", True):
                 continue
+            if time.monotonic() - last_heartbeat >= heartbeat_every:
+                await self.repository.require_heartbeat(claim.integration_id, self.worker_id, claim.lease_generation)
+                last_heartbeat = time.monotonic()
             try:
                 if lookback_days is not None:
                     changes = self._outlook_call(
@@ -621,14 +661,10 @@ class EmailIngestionWorker:
                         folder_id=folder["id"] if cursor and is_last else None,
                     )
                     _accumulate_page_totals(totals, page_totals)
-                if not pages and cursor:
+                if not pages and cursor and cursor != folder.get("sync_cursor"):
                     # An empty delta page can still be the completed page that
                     # carries the new opaque delta link.
-                    await self.repository.require_heartbeat(claim.integration_id, self.worker_id, claim.lease_generation)
-                    page_totals = await self.repository.upsert_discovered(
-                        claim, [], cursor=cursor, folder_id=folder["id"]
-                    )
-                    _accumulate_page_totals(totals, page_totals)
+                    empty_folder_cursors[folder["id"]] = cursor
             except GraphHttpError as exc:
                 if exc.status_code == 404:
                     email_sync.delete_folder(self.client, claim.integration_id, folder["id"])
@@ -649,6 +685,13 @@ class EmailIngestionWorker:
                     len(failures) + 1,
                 )
                 failures.append(exc)
+        if empty_folder_cursors:
+            # One write stores them all, after the heartbeat that proves the lease.
+            await self.repository.require_heartbeat(claim.integration_id, self.worker_id, claim.lease_generation)
+            page_totals = await self.repository.upsert_discovered(
+                claim, [], folder_cursors=empty_folder_cursors
+            )
+            _accumulate_page_totals(totals, page_totals)
         if failures:
             # 8d: log every failure, not just the first, before raising
             for idx, failure in enumerate(failures):
@@ -1021,7 +1064,9 @@ class EmailIngestionWorker:
         self.ensure_claim_nudge()
         consecutive_idle = 0
         while not self.stop_event.is_set():
-            if await self._guarded(run_once):
+            with db_stats.measure(work_type):
+                did_work = await self._guarded(run_once)
+            if did_work:
                 consecutive_idle = 0
                 continue
             consecutive_idle += 1

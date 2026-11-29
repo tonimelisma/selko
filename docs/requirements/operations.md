@@ -82,11 +82,15 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   `backend/selko/db/migrations` in version order and record each version, name and SHA-256 in
   `schema_migrations`, and a second run shall apply nothing. [verified]
 - **SEL-625** Before applying migration NNNN to an existing database, Selko shall write a
-  consistent copy to `<data dir>/backups/pre-NNNN.db` with VACUUM INTO, and shall keep only the two
-  newest `pre-NNNN.db` copies, leaving other files in that folder alone. [verified]
-- **SEL-626** If a migration fails, including by leaving a foreign key violation, then Selko shall
-  roll that migration back whole, leave the recorded version unchanged and delete no backup.
-  [verified]
+  consistent, owner-only copy to `<data dir>/backups/pre-NNNN.db`, read front to back in 8 MiB
+  chunks after a full WAL checkpoint, paced to at most SELKO_BACKUP_MAX_MIB_PER_SECOND (default
+  16) and renamed into place only when complete, shall refuse to copy while another connection
+  keeps the WAL from being folded in, and shall keep only the two newest `pre-NNNN.db` copies, leaving other
+  files in that folder alone. [verified]
+- **SEL-626** If a migration fails, including by leaving a foreign key violation in a table it
+  created or rebuilt or in a table that references one (the only tables it checks; every other
+  write is checked as it runs), then Selko shall roll that migration back whole, leave the
+  recorded version unchanged and delete no backup. [verified]
 - **SEL-627** If an applied migration's file content has changed, or the database records a
   migration this build does not have, then Selko shall refuse to migrate with MigrationError.
   [verified]
@@ -200,10 +204,12 @@ metrics, error bodies, configuration, operator commands, repository guards and v
 - **SEL-661** When `GET /health/egress` is requested, Selko shall report the database transport
   as `sqlite` from a real query bounded at 5 s, `unavailable` when that query fails or times out,
   and `none` without a database. [verified]
-- **SEL-662** Where MEMORY_LOG_INTERVAL_SECONDS is above zero (default 60), Selko shall log a line
-  `memory: rss_mb=... fds=... threads=... gc_gen2_objects=...` each interval, writing `unknown` for
-  counters it cannot read, and shall start no monitor when the interval is zero or less.
-  [verified]
+- **SEL-662** Where MEMORY_LOG_INTERVAL_SECONDS is above zero (default 60), Selko shall log, each
+  interval, a line `memory: rss_mb=... fds=... threads=... gc_gen2_objects=...` (writing `unknown`
+  for counters it cannot read), a line `io: read_bytes=... write_bytes=... rchar=...` from
+  `/proc/self/io` with the change since the previous line (`io: unavailable` without it), and a
+  `db_minute:` line with the interval's database counters by label, and shall start no monitor
+  when the interval is zero or less. [verified]
 - **SEL-663** Where MEMORY_TRACEMALLOC is true, Selko shall log the allocation growth since the
   previous interval, listing real growth sites even when larger frees fill the top of the
   comparison. [verified]
@@ -307,3 +313,37 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   whitespace changes keep cached eval results while logic changes invalidate them. [verified]
 - **SEL-692** If a backend test runs longer than the suite's per-test timeout (120 s), then the
   backend lane shall dump every thread's stack and end the run red. [verified]
+
+## Idle cost and its instrumentation (SEL-800..)
+
+The 600 range is full; operations continues here.
+
+- **SEL-800** While Selko is idle, every statement of the `/health` work-state roll-up, the
+  incident evaluation after a mail sync and the startup lease release shall read through an index,
+  never scanning a table that grows with mail (a partial index counts only for its own rows).
+  [verified]
+- **SEL-801** When an Outlook pass finds no changes in its folders, Selko shall store the new delta
+  links of all of them in one write transaction, write nothing for a link Graph returned
+  unchanged, and renew the sync lease before each page write or once a third of the lease has
+  passed. [verified]
+- **SEL-802** Selko shall build its configuration once per process (`selko.config.get_config`) and
+  serve every request, worker and credential lookup from it. [verified]
+- **SEL-803** When `GET /health/live` is requested, Selko shall answer 200 `{"status": "ok",
+  "build_sha": ...}` without reading the database, and the image's HEALTHCHECK shall ask it
+  through bash, starting no Python, with a 10 s timeout and a 180 s start period. [verified]
+- **SEL-804** Selko shall count, for every database block (one `Database.reading()` or
+  `Database.write()`), its statements, fetched rows, SQLite VM steps, bytes read from the file and
+  from the disk (`/proc/thread-self/io`), wall and thread CPU time, attribute them to the run
+  labelled by `selko.db.stats.measure` that started the block, including through a worker thread,
+  and log each mail sync run's counters on its `ingestion_sync_run` line. [verified]
+- **SEL-805** If a statement runs longer than SELKO_SLOW_QUERY_MS (default 200; 0 disables), then
+  Selko shall log it once its block ends with its SQL text (never its parameters) and its
+  `EXPLAIN QUERY PLAN`, at most once per statement text per 10 minutes and five times a minute,
+  counting the lines it suppressed. [verified]
+- **SEL-806** When the API process starts, Selko shall log one `startup_phases` line with the
+  seconds spent on imports (from the process's start), settings, Key Vault, migrations (the
+  backup included), opening the database and starting the workers, and one
+  `startup_first_health_ok_s` line when `/health` first answers. [verified]
+- **SEL-807** Selko shall open every database connection with no memory-mapped I/O and the
+  measured page caches (writer 16 MB, each of four readers 2 MB), and shall run no VACUUM,
+  ANALYZE or integrity check outside a migration's own SQL. [verified]

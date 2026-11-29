@@ -496,8 +496,8 @@ def get_credentials(
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
 
-    from selko.config import load_config
-    config = load_config()
+    from selko.config import get_config
+    config = get_config()
 
     creds = get_oauth_credentials(client, config, provider, user_id=user_id)
     if not creds:

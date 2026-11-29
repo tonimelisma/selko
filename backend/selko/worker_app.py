@@ -13,7 +13,7 @@ import asyncio
 import logging
 import signal
 
-from selko.config import load_config
+from selko.config import get_config
 from selko.db.runtime import close_database, open_database
 from selko.db.startup import reset_leases_at_startup
 from selko.workers.ingestion_runtime import IngestionRuntime
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 async def main() -> None:
-    config = load_config()
+    config = get_config()
     db = open_database(config.data_dir, owner="selko.worker_app")
     await db.signals.start()
     # One process owns every lease, so any lease present now belongs to a

@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -21,6 +22,7 @@ from selko.api.routes.client import router as client_router
 from selko.api.routes.live import router as live_router
 from selko.api.schemas.common import ErrorCode, error_detail
 from selko.db import errors as db_errors
+from selko.db import stats as db_stats
 from selko.services.auth import AuthenticationError
 from selko.services.calendars import CalendarsError
 from selko.services.emails import EmailError
@@ -28,13 +30,16 @@ from selko.services.events import EventsError
 from selko.services.request_metrics import request_metrics
 from selko.services.integrations import IntegrationError, OAuthStateError
 from selko.services.quotas import QuotaExceededError
-from selko.config import ConfigError, load_config
+from selko.config import ConfigError, get_config
 from selko.logging import setup_logging
 from selko.services.memory_monitor import start_memory_monitor
 from selko.workers.pool import WorkerPool
 
+from selko.services import startup_timing
+
 setup_logging()
 logger = logging.getLogger(__name__)
+startup_timing.mark_imported()
 
 # Data-layer errors with a meaning for the client: (type, status, code, message).
 # The first match wins; any other DbError is an unhandled 500.
@@ -76,8 +81,7 @@ async def lifespan(app: FastAPI):
     # Startup
     logger.info("Starting Selko API")
 
-    # Load configuration
-    config = load_config()
+    config = get_config()
 
     # The database comes first: migrations run before anything is served, and
     # a failed migration stops the process (the previous image keeps running).
@@ -101,6 +105,7 @@ async def lifespan(app: FastAPI):
         config.memory_tracemalloc,
     )
 
+    workers_started = time.monotonic()
     if config.enable_background_processing:
         from selko.workers.ingestion_runtime import IngestionRuntime
 
@@ -128,6 +133,8 @@ async def lifespan(app: FastAPI):
             "Background processing disabled "
             "(set ENABLE_BACKGROUND_PROCESSING=true to enable)"
         )
+    startup_timing.record("workers", time.monotonic() - workers_started)
+    startup_timing.log_ready()
 
     yield
 
@@ -151,6 +158,12 @@ async def lifespan(app: FastAPI):
     from selko.db.runtime import close_database
 
     close_database()
+
+
+def _request_label(path: str) -> str:
+    """``http:/<first path segment>``: bounded and free of identifiers."""
+    first = path.lstrip("/").split("/", 1)[0]
+    return f"http:/{first}" if first.isidentifier() or first == "" else "http:/other"
 
 
 def internal_error_response(request: Request) -> JSONResponse:
@@ -177,7 +190,7 @@ def create_app() -> FastAPI:
     # Try to load config for CORS, fall back to defaults if not available
     # This allows app creation during test collection when env vars aren't set
     try:
-        config = load_config()
+        config = get_config()
         allowed_origins = config.allowed_origins
     except ConfigError:
         # Config not available (e.g., during test collection without env vars)
@@ -232,7 +245,10 @@ def create_app() -> FastAPI:
         invariant green. This is the missing signal.
         """
         try:
-            response = await call_next(request)
+            # Database blocks of the request count under its first path
+            # segment (never an identifier), e.g. "http:/health".
+            with db_stats.measure(_request_label(request.url.path)):
+                response = await call_next(request)
         except Exception:
             # The unhandled error becomes its 500 here, inside CORSMiddleware.
             # Starlette runs an ``Exception`` handler in ServerErrorMiddleware,

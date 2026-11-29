@@ -267,11 +267,11 @@ def calendar_adapter(
 ) -> providers.CalendarAdapter:
     """Build the adapter for one provider, or raise CalendarAuthRequiredError."""
     if provider == providers.OUTLOOK:
-        from selko.config import load_config
+        from selko.config import get_config
         from selko.services.integrations import get_provider_integration
         from selko.services.outlook import OutlookError, get_access_token
 
-        config = load_config()
+        config = get_config()
         row = get_provider_integration(db, providers.OUTLOOK, user_id=user_id) or {}
         if not providers.outlook_scopes_allow_calendar(row.get("scopes")):
             raise CalendarAuthRequiredError(

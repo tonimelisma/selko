@@ -695,7 +695,7 @@ class TestGetCredentialsPassesUserId:
     """integrations.get_credentials must pass user_id for service-role workers."""
 
     @patch("selko.services.integrations.get_oauth_credentials")
-    @patch("selko.config.load_config")
+    @patch("selko.config.get_config")
     def test_passes_user_id(self, mock_load_config, mock_get_oauth, db):
         from selko.services.integrations import get_credentials
 
