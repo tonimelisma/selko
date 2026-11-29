@@ -541,10 +541,9 @@ def get_credentials(
 
 def _get_service_client_for_oauth() -> Client:
     """The process database, for OAuth state operations (keyed by the state token)."""
-    from selko.config import load_config
     from selko.services.auth import get_service_client
-    config = load_config()
-    return get_service_client(config)
+
+    return get_service_client()
 
 
 def _save_oauth_state(

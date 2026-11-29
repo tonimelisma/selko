@@ -26,6 +26,15 @@ ENV_FILES = {
 }
 
 
+class ConfigError(Exception):
+    """The process configuration cannot be loaded.
+
+    An exception rather than SystemExit: load_config() also runs where
+    SystemExit would end a thread silently (an event loop thread, a test
+    client's portal), and the process entry points fail on it anyway.
+    """
+
+
 @dataclass
 class Config:
     """Application configuration loaded from environment variables."""
@@ -429,13 +438,13 @@ def load_config(env_override: Optional[str] = None) -> Config:
         Config object with all configuration values.
 
     Raises:
-        SystemExit: If required environment variables are missing.
+        ConfigError: If the environment name is invalid, or neither its env
+            file nor SELKO_JWT_SECRET or SELKO_DATA_DIR configures the process.
     """
     try:
         environment = get_environment(env_override)
     except ValueError as e:
-        logger.error(str(e))
-        sys.exit(1)
+        raise ConfigError(str(e)) from e
 
     # Determine which .env file to load
     env_file = ENV_FILES.get(environment)
@@ -454,10 +463,10 @@ def load_config(env_override: Optional[str] = None) -> Config:
         # Configured by the environment alone (the image's env file, CI)
         logger.info(f"Using environment variables ({environment})")
     else:
-        logger.error(f"Environment file not found: {env_path}")
-        logger.error(f"Copy .env.example to {env_file} and fill in values.")
-        logger.error("Or set environment variables directly (for CI/CD).")
-        sys.exit(1)
+        raise ConfigError(
+            f"Environment file not found: {env_path}. Copy .env.example to {env_file} "
+            "and fill in values, or set SELKO_JWT_SECRET and SELKO_DATA_DIR in the environment."
+        )
     # External API keys the configuration does not set come from Azure Key
     # Vault (selko.keyvault); a set variable always wins.
     from selko import keyvault

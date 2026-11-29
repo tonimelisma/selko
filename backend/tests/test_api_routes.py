@@ -4,6 +4,7 @@ Tests FastAPI route handlers with mocked dependencies. No real Supabase or
 external services needed — all deps are overridden via app.dependency_overrides.
 """
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -151,9 +152,13 @@ class TestHealthEndpoints:
     # Validates: SEL-653
     def test_health_publishes_this_process_memory(self, test_client, health_db):
         memory = test_client.get("/health").json()["memory"]
-        # The suite runs on Linux: /proc is there, so these are real numbers.
-        assert memory["rss_bytes"] > 10 * 1024 * 1024
-        assert memory["peak_rss_bytes"] >= memory["rss_bytes"]
+        if Path("/proc/self/status").exists():
+            # Linux (CI, the server): real numbers.
+            assert memory["rss_bytes"] > 10 * 1024 * 1024
+            assert memory["peak_rss_bytes"] >= memory["rss_bytes"]
+        else:
+            # macOS has no /proc: absent, never a guess.
+            assert memory["rss_bytes"] is None and memory["peak_rss_bytes"] is None
         assert set(memory) == {"rss_bytes", "peak_rss_bytes", "cgroup_current_bytes", "cgroup_limit_bytes",
                                "threads", "reader_connections"}
         from selko.db import connection

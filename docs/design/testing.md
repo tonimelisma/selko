@@ -40,6 +40,20 @@ importer made from the earlier hosted database is kept as
 `backend/tests/db/test_imported_fixture.py` migrates it and signs in its
 account, so every migration must still apply to an imported database.
 
+Every run sees the same configuration: `backend/tests/conftest.py` points
+`load_config()` at a temporary copy of `.env.example`, so neither a developer's
+`.env` nor its absence changes a result. Everything under
+`backend/tests/integration/` carries the `integration` marker, so the unit
+selection (`-m "not integration"`) never runs it a second time.
+
+A test that runs past `faulthandler_timeout` (120 s, `backend/pyproject.toml`)
+dumps every thread's stack and ends the run red (`faulthandler_exit_on_timeout`),
+so a hang fails the lane instead of stalling it. A hang whose stack shows the
+main thread in `concurrent/futures` `result()` under `TestClient` and no event
+loop thread means the loop thread died: something raised `SystemExit` (or
+another `BaseException`) inside a request. Configuration errors raise
+`ConfigError` for that reason.
+
 Route tests run the real app (`create_app()`) over that database with a real
 access token from `selko.services.accounts`. Streaming routes (`/live`) are
 tested against a real uvicorn server, because `TestClient` buffers bodies.
