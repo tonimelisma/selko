@@ -24,7 +24,7 @@ pushes to `main`, on a weekly schedule and on dispatch.
 | Job | What it does |
 |-----|--------------|
 | `changes` | Path filters decide which jobs have work; a scheduled or dispatched run runs everything |
-| `backend` | The whole backend suite with pytest over SQLite (no database service) |
+| `backend` | The whole backend suite with pytest over SQLite (no database service, no `.env`: the tests read a copy of `.env.example`) |
 | `frontend-unit` | Web unit tests with coverage |
 | `frontend-build` | The production build and `svelte-check` |
 | `image` | Builds the image and runs `scripts/image-lane.sh` on it (which also checks that the image carries no Key Vault settings and resolves them from the runtime environment); on a push to `main` whose diff touches the image's inputs, pushes `ghcr.io/tonimelisma/selko:<sha>` (unsigned) |
