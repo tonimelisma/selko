@@ -1,6 +1,4 @@
-"""Sign-up, sign-in, refresh and sign-out (replaces Supabase Auth).
-
-docs/specs/sqlite-single-process/03-api-auth-web.md §B:
+"""Sign-up, sign-in, refresh and sign-out: Selko's own sign-in (ADR 0006).
 
 - passwords: bcrypt, cost 10 (GoTrue's), so carried ``$2a$10$`` hashes verify
   unchanged; at most 72 UTF-8 bytes, at least 6 characters;

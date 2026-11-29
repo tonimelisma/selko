@@ -47,11 +47,11 @@ async def main() -> None:
     downstream_pool = WorkerPool(
         idle_sleep_seconds=config.worker_idle_sleep_seconds,
         error_backoff_seconds=config.worker_error_backoff_seconds,
-        pg_pool=db,
+        db=db,
         work_listener=db.signals,
     )
     await downstream_pool.start()
-    runtime = IngestionRuntime(db, config, pg_pool=db, work_listener=db.signals)
+    runtime = IngestionRuntime(db, config, work_listener=db.signals)
     await runtime.start()
     try:
         await stop_event.wait()

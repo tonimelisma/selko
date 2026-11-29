@@ -1,7 +1,7 @@
 """A content type the store will never accept must not ride the retry ladder.
 
 On 2026-10-18 one `text/markdown` attachment was rejected by the Supabase
-bucket's MIME allowlist. `upload_to_storage` wrapped the `415` in a generic
+bucket's MIME allowlist. `store_attachment` wrapped the `415` in a generic
 `AttachmentError`, which `classify_email_error` maps to `unknown` (retryable),
 so the row spent all 8 attempts reaching the same answer and landed in
 `dead_letter` — one of the four counts `assert-health.sh` calls never
@@ -25,7 +25,7 @@ from selko.services.attachments import (
     AttachmentError,
     AttachmentTypeRejected,
     read_attachment_file,
-    upload_to_storage,
+    store_attachment,
 )
 from selko.services.email_ingestion import classify_email_error
 from selko.workers.email_ingestion import EmailIngestionWorker
@@ -43,7 +43,7 @@ ACCEPTED = sorted(SUPPORTED_ATTACHMENT_MIMES) + ["text/markdown", "text/plain", 
 
 @pytest.mark.parametrize("mime", ACCEPTED)
 def test_every_type_the_worker_accepts_is_stored(store, mime):
-    path = upload_to_storage(store, "user-1", "file.bin", b"payload", mime)
+    path = store_attachment("user-1", "file.bin", b"payload", mime)
     assert read_attachment_file(path) == b"payload"
     assert (attachments_dir() / path).is_file()
 
@@ -53,7 +53,7 @@ def test_every_type_the_worker_accepts_is_stored(store, mime):
 def test_the_store_refuses_a_type_outside_the_accept_set(store, mime):
     """The matcher itself can fail: a type outside the set is refused, nothing is written."""
     with pytest.raises(AttachmentTypeRejected):
-        upload_to_storage(store, "user-1", "archive.zip", b"PK", mime)
+        store_attachment("user-1", "archive.zip", b"PK", mime)
     assert not any(p.is_file() for p in attachments_dir().rglob("*"))
 
 
@@ -67,7 +67,7 @@ def test_a_failed_write_stays_retryable(store, monkeypatch):
 
     monkeypatch.setattr(attachments, "write_attachment_file", broken)
     with pytest.raises(AttachmentError) as caught:
-        upload_to_storage(store, "user-1", "notes.md", b"# hi", "text/markdown")
+        store_attachment("user-1", "notes.md", b"# hi", "text/markdown")
     assert not isinstance(caught.value, AttachmentTypeRejected)
 
 
@@ -84,7 +84,7 @@ def test_a_refused_attachment_is_marked_unsupported_not_retried(db, mock_config)
     """The regression. Before this, the row retried to dead_letter."""
 
     async def scenario():
-        worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+        worker = EmailIngestionWorker(db, mock_config, "worker-1")
         worker.repository.finish_attachment = AsyncMock(return_value=True)
 
         async def rejected(_attachment):
@@ -114,7 +114,7 @@ def test_an_ordinary_failure_still_retries(db, mock_config):
     """Guard the guard: the change must not make every failure terminal."""
 
     async def scenario():
-        worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+        worker = EmailIngestionWorker(db, mock_config, "worker-1")
         worker.repository.finish_attachment = AsyncMock(return_value=True)
 
         async def blew_up(_attachment):

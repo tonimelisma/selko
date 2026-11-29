@@ -178,7 +178,7 @@ async def requeue_calendar_recovery_batch(
 ) -> int:
     """Tag one claimed recovery generation's OAuth-blocked events.
 
-    Pure bookkeeping (docs/specs/oauth-reconnect-catch-up.md section 3): the
+    Pure bookkeeping (docs/design/integrations.md): the
     tagged calendar work items retain their retry state and become eligible
     for the normal calendar worker when the integration is active again.
 

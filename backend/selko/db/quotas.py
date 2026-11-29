@@ -1,12 +1,11 @@
-"""Daily usage quotas and LLM usage (docs/specs/sqlite-single-process/02-data-layer.md §2.9, §3.11).
+"""Daily usage quotas and LLM usage.
 
-Ports of ``check_and_increment_quota`` (55), ``get_user_quota_usage`` (56)
-and ``get_llm_usage_summary`` (57), and the ``global_limits`` /
-``usage_quotas`` table calls of ``services/quotas.py``.
+``check_and_increment_quota``, ``get_user_quota_usage`` and
+``get_llm_usage_summary``, and the ``global_limits`` / ``usage_quotas`` reads
+and writes of ``services/quotas.py``.
 
-The quota day is the UTC date of the transaction (Postgres ``CURRENT_DATE``
-in Supabase's UTC database time zone). The advisory lock Postgres took is not
-needed: writers are serialized.
+The quota day is the UTC date of the transaction. No lock beyond the writer's
+is needed: writers are serialized.
 """
 
 from __future__ import annotations
@@ -128,8 +127,7 @@ def set_user_limit(
 ) -> None:
     """Upsert the user's limit for one quota on ``for_date`` (default: today, UTC).
 
-    Only that limit column changes on an existing row (PostgREST upsert of the
-    given columns); a new row takes the table defaults for everything else.
+    Only that limit column changes on an existing row; a new row takes the table defaults for everything else.
     """
     _, limit_col = _quota_columns(quota_type)
     with db.write() as tx:

@@ -6,9 +6,8 @@ GOVERNS: backend/selko/workers/** backend/selko/services/email_ingestion.py back
 
 Email discovery runs inside the API process whenever
 `ENABLE_BACKGROUND_PROCESSING` is on, started from the FastAPI lifespan via
-`IngestionRuntime` alongside the `WorkerPool`. It is the only ingestion path —
-the `email_fetch` scheduled task and its APScheduler job were removed, so
-`scheduled_tasks` now carries `photo_fetch` only. The standalone
+`IngestionRuntime` alongside the `WorkerPool`. It is the only ingestion path;
+there is no scheduler or task table. The standalone
 `uv run python -m selko.worker_app` entry point runs the same task set for local
 drills or a future dedicated service.
 
@@ -113,21 +112,6 @@ The calendar quota is enforced by the worker that owns the external write. A
 quota deferral releases the lock, restores the claim's attempt budget, and sets
 `next_retry_at` to the daily reset rather than consuming a failed sync attempt.
 
-### 3. Scheduled Tasks (photo_fetch only)
-
-`scheduled_tasks` now carries only photo work. Email discovery deliberately does
-**not** use this table: a timer row stuck in `processing` used to suppress a
-provider indefinitely, which is why email ingestion moved to `email_sync_state`
-leases that expire and are reclaimed during ordinary claims.
-
-```python
-enqueue_scheduled_task(user_id, "photo_fetch", {...})
-
-task = await claim_scheduled_task(["photo_fetch"], worker_id)
-await process_photo_fetch_task(task)
-complete_scheduled_task(task_id)
-```
-
 ## Database Schema
 
 ### Claiming Columns (emails table)
@@ -151,47 +135,22 @@ complete_scheduled_task(task_id)
 | `attempts` / `max_attempts` | integer | Retry budget |
 | `failure_code` / `failure_detail` | text | Typed failure and operator detail |
 
-### Scheduled Tasks Table
-
-Only for periodic tasks (currently just `photo_fetch`):
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | uuid | Task ID |
-| `user_id` | uuid | Owner user |
-| `task_type` | text | Only `photo_fetch` currently |
-| `payload` | jsonb | Task-specific data |
-| `status` | text | `pending`, `processing`, `completed`, `failed` |
-| `scheduled_at` | timestamptz | When to run |
-| `locked_until` | timestamptz | Lock expiration |
-| `locked_by` | text | Worker ID |
-
 ## Worker Pool (`backend/selko/workers/pool.py`)
 
-The worker pool polls three sources in priority order:
+Each drain pass of `WorkerPool._process_any_work` tries, in order:
 
-```python
-async def _process_any_work(self, worker_id: str) -> bool:
-    # 1. Scheduled tasks (photo_fetch)
-    task = await claim_scheduled_task(["photo_fetch"], worker_id)
-    if task: return await self._process_scheduled_task(task)
-
-    # 2. Pending emails
-    email = await claim_pending_email(worker_id)
-    if email: return await self._process_email(email)
-
-    # 3. Approved events
-    event = await claim_approved_event_for_sync(worker_id)
-    if event: return await self._process_event_sync(event)
-
-    return False
-```
+1. **Calendar work** for providers whose circuit breaker is closed (a Graph outage does not stop
+   Google writes); the calendar executor slot is taken before the claim, so a claimed item never
+   waits holding its lease.
+2. **Email extraction**, while the `llm` breaker is closed: one claim loop, the LLM work fanned
+   out under a semaphore; the claim happens only when a slot is free.
+3. **Reconnect recovery** bookkeeping (`integration_recoveries`, no provider calls).
 
 ### Configuration
 
-- `WORKER_POOL_SIZE`: Number of concurrent workers (default: 3)
-- `WORKER_IDLE_SLEEP_SECONDS`: Sleep time when no work available (default: 1.0)
-- `WORKER_ERROR_BACKOFF_SECONDS`: Sleep time after errors (default: 5.0)
+- `WORKER_CALENDAR_SYNC_CONCURRENCY`: concurrent calendar writes (default 2)
+- `WORKER_IDLE_SLEEP_SECONDS`: sleep between drain passes when idle (default 1.0)
+- `WORKER_ERROR_BACKOFF_SECONDS`: sleep after an error (default 5.0)
 
 ## Claim functions
 
@@ -260,7 +219,6 @@ uv run pytest backend/tests/integration/test_integration_workers.py -v
 # Test coverage:
 # - Email status-based claiming
 # - Event status-based claiming
-# - Scheduled task lifecycle
 # - Concurrent worker safety (single writer, generation fences)
 # - Lock expiry recovery
 # - Retry logic

@@ -1,10 +1,9 @@
-"""Reads and writes behind the web app's data API (03-api-auth-web.md §A, E1-E19).
+"""Reads and writes behind the web app's data API (docs/design/client-api.md).
 
-The browser used to query these tables directly with row-level security; now
-every function here takes the verified user's id and filters by it. Orderings
-reproduce PostgREST's: ascending sorts NULLs last, descending NULLs first.
-Embedded relations get a fixed order (sources and proposals by
-``created_at, id``; work items by ``generation, id``).
+Every function takes the verified user's id and filters by it. Ascending
+sorts put NULLs last and descending sorts put them first. Embedded relations
+get a fixed order (sources and proposals by ``created_at, id``; work items by
+``generation, id``).
 """
 
 from __future__ import annotations

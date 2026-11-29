@@ -213,10 +213,9 @@ def sync_calendar(
 
     if rows:
         # The upsert returns the stored rows (their ids), which the hints
-        # need. Under PostgREST it returned nothing, so `stored` was empty and
-        # no hint was ever written: production mirrored 1595 entries carrying
-        # 1595 iCalUIDs and indexed none of them. The mirror tests run on a
-        # real database so that gap stays visible.
+        # need: without them no hint is written and no mirrored entry is
+        # indexed. The mirror tests run on a real database so that stays
+        # visible.
         stored = db_mirror.upsert_entries(db, user_id, rows)
         _write_entry_hints(db, user_id, stored)
 

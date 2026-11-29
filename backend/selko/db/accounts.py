@@ -1,8 +1,8 @@
-"""Accounts, sessions and refresh tokens (replaces Supabase Auth's tables).
+"""Accounts, sessions and refresh tokens: Selko's own sign-in (ADR 0006).
 
-docs/specs/sqlite-single-process/03-api-auth-web.md §B. Passwords are hashed by
-the caller (bcrypt, off the event loop); this module stores and compares only
-what it is given. Refresh tokens are stored as SHA-256 hashes.
+Passwords are hashed by the caller (bcrypt, off the event loop); this module
+stores and compares only what it is given. Refresh tokens are stored as
+SHA-256 hashes (docs/design/auth.md).
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ class RefreshResult:
 
 
 def rotate_refresh_token(db: Database, token_hash: str, new_token_hash: str) -> RefreshResult:
-    """Spend a refresh token, following 03 §B.4 steps 1-5 in one transaction."""
+    """Spend a refresh token and issue its successor in one transaction (docs/design/auth.md)."""
     with db.write() as tx:
         row = tx.execute(
             "SELECT t.id, t.rotated_at, s.id AS session_id, s.user_id, s.revoked_at, s.refreshed_at, a.disabled_at"

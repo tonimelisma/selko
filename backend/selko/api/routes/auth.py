@@ -1,4 +1,4 @@
-"""Sign-up, sign-in, token refresh, sign-out (03-api-auth-web.md §B.9, E20-E23).
+"""Sign-up, sign-in, token refresh, sign-out (docs/design/auth.md).
 
 The access token travels as a Bearer header; the refresh token only in the
 ``selko_refresh`` cookie (HttpOnly, SameSite=Strict, Path=/auth), so data

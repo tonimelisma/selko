@@ -68,7 +68,7 @@ class WorkerPool:
 
     def __init__(
         self,
-        pg_pool,
+        db,
         work_listener,
         idle_sleep_seconds: float = 1.0,
         error_backoff_seconds: float = 5.0,
@@ -82,7 +82,7 @@ class WorkerPool:
         """
         self.idle_sleep_seconds = idle_sleep_seconds
         self.error_backoff_seconds = error_backoff_seconds
-        self.pg_pool = pg_pool
+        self.db = db
         self._work_listener = work_listener
         self.tasks: list[asyncio.Task] = []
         self.running = False
@@ -324,7 +324,7 @@ class WorkerPool:
                 if await _try_acquire(self._calendar_semaphore):
                     try:
                         event = await claim_approved_event_for_sync(
-                            self.pg_pool, worker_id,
+                            self.db, worker_id,
                             lock_duration_seconds=getattr(
                                 self.config, "llm_claim_lease_seconds", 900
                             ),
@@ -354,7 +354,7 @@ class WorkerPool:
                 if await _try_acquire(self._llm_semaphore):
                     try:
                         email = await claim_pending_email(
-                            self.pg_pool, worker_id,
+                            self.db, worker_id,
                             lock_duration_seconds=getattr(
                                 self.config, "llm_claim_lease_seconds", 900
                             ),
@@ -417,7 +417,7 @@ class WorkerPool:
         self._last_recovery_probe_at = now_monotonic
 
         try:
-            recovery = await claim_integration_recovery(self.pg_pool, worker_id, lock_seconds=120)
+            recovery = await claim_integration_recovery(self.db, worker_id, lock_seconds=120)
         except IntegrationError as e:
             logger.error(f"{worker_id}: Error claiming integration recovery: {e}")
             recovery = None
@@ -427,7 +427,7 @@ class WorkerPool:
             self._last_recovery_probe_at = 0.0
             try:
                 tagged = await requeue_calendar_recovery_batch(
-                    self.pg_pool, recovery["id"], worker_id
+                    self.db, recovery["id"], worker_id
                 )
             except CalendarsError as e:
                 logger.error(f"{worker_id}: Error requeuing calendar recovery batch: {e}")
@@ -450,7 +450,7 @@ class WorkerPool:
             return True
 
         try:
-            refreshed = await refresh_waiting_calendar_recoveries(self.pg_pool)
+            refreshed = await refresh_waiting_calendar_recoveries(self.db)
         except CalendarsError as e:
             logger.error(f"{worker_id}: Error refreshing waiting calendar recoveries: {e}")
             return False
@@ -497,7 +497,7 @@ class WorkerPool:
             logger.error(f"{worker_id}: {error_msg} for email {email_id}")
             try:
                 await fail_email_processing(
-                    self.pg_pool, email_id, worker_id, generation, error_msg,
+                    self.db, email_id, worker_id, generation, error_msg,
                     self.config.email_retry_base_seconds, self.config.email_retry_max_seconds,
                 )
             except Exception as fail_error:
@@ -508,7 +508,7 @@ class WorkerPool:
             logger.error(f"{worker_id}: Email {email_id} failed: {e}", exc_info=True)
             try:
                 await fail_email_processing(
-                    self.pg_pool, email_id, worker_id, generation, str(e),
+                    self.db, email_id, worker_id, generation, str(e),
                     self.config.email_retry_base_seconds, self.config.email_retry_max_seconds,
                 )
             except Exception as fail_error:
@@ -546,7 +546,7 @@ class WorkerPool:
                 event["user_id"], "calendar_syncs"
             )
             if not quota_result.allowed:
-                await defer_event_sync_for_quota(self.pg_pool, lease, quota_result.resets_at)
+                await defer_event_sync_for_quota(self.db, lease, quota_result.resets_at)
                 return
 
             if is_cancellation:
@@ -554,14 +554,14 @@ class WorkerPool:
                     cancel_event(client, self.config, event),
                     timeout=self.config.event_sync_timeout,
                 )
-                await complete_event_cancellation(self.pg_pool, lease)
+                await complete_event_cancellation(self.db, lease)
                 logger.info(f"{worker_id}: Completed event cancellation {event_id}")
             else:
                 google_event_id = await asyncio.wait_for(
                     sync_event(client, self.config, event),
                     timeout=self.config.event_sync_timeout,
                 )
-                await complete_event_sync(self.pg_pool, lease, google_event_id)
+                await complete_event_sync(self.db, lease, google_event_id)
                 logger.info(f"{worker_id}: Completed event sync {event_id}")
             circuit_breaker.record_success(breaker)
 
@@ -570,7 +570,7 @@ class WorkerPool:
             circuit_breaker.record_failure(breaker)
             logger.error(f"{worker_id}: {error_msg} for event {event_id}")
             try:
-                await fail_event_sync(self.pg_pool, lease, error_msg)
+                await fail_event_sync(self.db, lease, error_msg)
             except Exception as fail_error:
                 logger.error(f"{worker_id}: Failed to mark event sync as failed: {fail_error}")
 
@@ -590,12 +590,12 @@ class WorkerPool:
                     # reauthorizes, instead of burning retries toward
                     # dead-letter.
                     await park_event_for_oauth_reauth(
-                        self.pg_pool,
+                        self.db,
                         lease,
                         classification.code,
                         classification.user_message,
                     )
                 else:
-                    await fail_event_sync(self.pg_pool, lease, str(e))
+                    await fail_event_sync(self.db, lease, str(e))
             except Exception as fail_error:
                 logger.error(f"{worker_id}: Failed to mark event sync as failed: {fail_error}")

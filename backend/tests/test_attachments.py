@@ -15,7 +15,7 @@ from selko.services.attachments import (
     calculate_content_hash,
     download_gmail_attachment,
     read_attachment_file,
-    upload_to_storage,
+    store_attachment,
     write_attachment_file,
 )
 from selko.services.gmail import extract_attachments, extract_inline_images
@@ -415,7 +415,6 @@ def store(db):
 def _config(max_size: int = 10 * 1024 * 1024):
     config = MagicMock()
     config.max_attachment_size = max_size
-    config.storage_bucket_attachments = "attachments"
     return config
 
 
@@ -458,7 +457,7 @@ class TestFileStore:
 
     # Validates: SEL-082, SEL-721
     def test_a_filename_cannot_steer_the_path(self, store):
-        path = upload_to_storage(store, "user-1", "../../../etc/passwd", b"x", "text/plain")
+        path = store_attachment("user-1", "../../../etc/passwd", b"x", "text/plain")
         assert path.startswith("user-1/")
         assert ".." not in path.split("/")
         assert (attachments_dir() / path).resolve().is_relative_to(attachments_dir().resolve())

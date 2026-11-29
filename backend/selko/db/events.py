@@ -1,17 +1,16 @@
 """Events: the fenced extraction commit, review decisions, and event reads.
 
-Ports of the Postgres functions ``commit_email_extraction`` and
-``set_event_review_status`` (docs/specs/sqlite-single-process/02-data-layer.md
-§2.5) and of the ``events`` / ``event_sources`` / ``event_identity_hints``
-queries the services and routes made through PostgREST (§3.1, §3.9).
+``commit_email_extraction`` is the only writer of extracted events (ADR 0011);
+``set_event_review_status`` records review decisions; the rest are the
+``events`` / ``event_sources`` / ``event_identity_hints`` reads and small writes
+of the services and routes.
 
-The behaviour, the error messages and the result shapes are the Postgres ones.
-Where Postgres semantics differ from SQLite's (``NULL`` ordering, ``LIKE`` case
-folding, ``->>`` on JSON, ``::boolean`` and ``::timestamptz`` casts) the
-Postgres meaning is implemented explicitly here.
+``NULL`` ordering, case-sensitive ``LIKE``, JSON ``->>`` and boolean and
+timestamp coercion are implemented explicitly where SQLite's defaults differ
+from what the callers need.
 
-The commit fence (§5.4): both fingerprints -- the candidate band and the rows
-the identity hints name -- are computed by one Python function,
+The commit fence: both fingerprints -- the candidate band and the rows the
+identity hints name -- are computed by one Python function,
 ``resolution_fingerprint.candidate_fingerprint``, on the producer side
 (`band_fingerprint`, `hint_fingerprint`) and inside the commit.
 """
@@ -568,7 +567,7 @@ def set_event_review_status(db: Database, user_id: str | None, event_id: str, re
 
 
 # ---------------------------------------------------------------------------
-# Reads and small writes the services and routes made through PostgREST
+# Reads and small writes of the services and routes
 # ---------------------------------------------------------------------------
 
 
@@ -732,7 +731,7 @@ def hints_matching(
 
 # ---------------------------------------------------------------------------
 # Neighbouring tables the extraction pipeline reads and writes
-# (services/events.py §3.9: emails, email_calendar_components, calendar_entries)
+# (services/events.py: emails, email_calendar_components, calendar_entries)
 # ---------------------------------------------------------------------------
 
 # The columns ``mark_email_status`` may write; identifiers never come from input.

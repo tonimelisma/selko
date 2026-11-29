@@ -1,4 +1,4 @@
-"""Release every lease at startup (02-data-layer.md §7.3).
+"""Release every lease at startup.
 
 Selko is one process, so a lease present when it starts belongs to a run that
 died. The lifespan calls `reset_leases_at_startup` before any worker starts,

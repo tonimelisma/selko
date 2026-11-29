@@ -1,7 +1,7 @@
-"""Typed data-layer errors: what the Postgres functions raised, by meaning.
+"""Typed data-layer errors, by meaning.
 
-Callers catch these instead of matching PostgREST error codes and message
-substrings (docs/specs/sqlite-single-process/02-data-layer.md §1.3).
+Callers catch these instead of matching sqlite3 messages; the API answers the
+ones a client can act on (409, 404, 503) and treats the rest as defects.
 """
 
 from __future__ import annotations
@@ -18,15 +18,15 @@ class NotFound(DbError):
 
 
 class NotOwned(DbError):
-    """The row exists but belongs to someone else (Postgres 42501)."""
+    """The row exists but belongs to someone else."""
 
 
 class InvalidArgument(DbError):
-    """Bad input to a data-layer function (Postgres 22023 / plain RAISE)."""
+    """Bad input to a data-layer function."""
 
 
 class StaleProposal(DbError):
-    """A proposal changed between reading and deciding (Postgres 40001)."""
+    """A proposal changed between reading and deciding."""
 
 
 class ProposalStateError(DbError):
@@ -34,7 +34,7 @@ class ProposalStateError(DbError):
 
 
 class InvariantViolation(DbError):
-    """A cross-row rule failed (Postgres 23514)."""
+    """A cross-row rule failed."""
 
 
 class EmailActivelyLeased(DbError):

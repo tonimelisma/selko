@@ -1,19 +1,15 @@
 """Email work state: the claim, the fenced failure, reprocess, the atomic save.
 
-Ports of the Postgres functions in docs/specs/sqlite-single-process/
-02-data-layer.md §2.1 (1-6), plus the table reads and writes the email
-services made through supabase-py and asyncpg (§3.7, §3.8, §4).
+Owns ``emails`` and the email reads and writes the ingestion and extraction
+services make.
 
-Postgres semantics kept on purpose:
-
-- every timestamp the functions write is the transaction's ``tx.now``
-  (Postgres ``now()`` is constant inside a function);
+- every timestamp a transaction writes is its ``tx.now``;
 - ``ORDER BY date_sent ASC NULLS LAST`` is written ``date_sent IS NULL,
   date_sent`` because SQLite sorts NULLs first;
-- ``IS DISTINCT FROM`` fences compare in Python with ``!=`` on values that may
-  be ``None``, which is the same truth table;
+- fences compare in Python with ``!=`` on values that may be ``None``
+  (NULL-safe inequality);
 - one expired ``processing`` lease is reclaimed per claim call, before the
-  fresh claim, exactly as ``claim_unprocessed_email`` did.
+  fresh claim.
 """
 
 from __future__ import annotations
@@ -461,7 +457,7 @@ def save_email_with_attachment_descriptors(
 
 
 # ---------------------------------------------------------------------------
-# Table reads and writes the services made directly (§3.7, §3.8, §4)
+# Table reads and writes of the email services
 # ---------------------------------------------------------------------------
 
 
@@ -519,7 +515,7 @@ def exists_owned(db: Database, user_id: str, email_id: str) -> bool:
 
 
 def list_ids_recent(db: Database, user_id: str, limit: int) -> list[str]:
-    """The user's newest email ids by ``date_sent`` (PostgREST ``order desc``: NULLs first)."""
+    """The user's newest email ids by ``date_sent``, NULLs first."""
     rows = db.query(
         "SELECT id FROM emails WHERE user_id = ?"
         " ORDER BY date_sent IS NOT NULL, date_sent DESC, rowid DESC LIMIT ?",
@@ -531,8 +527,7 @@ def list_ids_recent(db: Database, user_id: str, limit: int) -> list[str]:
 def active_mail_integrations(db: Database, user_id: str) -> list[dict[str, Any]]:
     """The user's active Gmail/Outlook integrations: ``[{id, provider}]``.
 
-    ``fetch_emails_for_user``'s integrations select (§3.7; the spec names
-    ``db.integrations`` as its eventual home).
+    ``fetch_emails_for_user``'s integrations select.
     """
     rows = db.query(
         "SELECT id, provider FROM integrations"
@@ -546,8 +541,8 @@ def active_mail_integrations(db: Database, user_id: str) -> list[dict[str, Any]]
 def request_poll(db: Database, integration_id: str) -> bool:
     """Bring the integration's next poll forward unless a run holds the lease.
 
-    ``fetch_emails_for_user``'s email_sync_state update (§3.7; the spec names
-    ``db.email_sync`` as its eventual home). True when a row was changed.
+    ``fetch_emails_for_user``'s email_sync_state update. True when a row was
+    changed.
     """
     with db.write() as tx:
         return tx.execute(

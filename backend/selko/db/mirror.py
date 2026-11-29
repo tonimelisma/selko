@@ -1,35 +1,14 @@
 """The calendar mirror: ``calendar_entries``, ``calendar_mirror_state`` and
 the identity hints indexed against mirrored entries.
 
-The SQLite replacement for the supabase-py calls in
-``services/calendar_mirror.py`` (docs/specs/sqlite-single-process/
-02-data-layer.md §3.3). The hints that ``commit_email_extraction`` writes
-against Selko's own events belong to ``db/events.py``; this module writes
-only hints whose ``calendar_entry_id`` is set.
+Serves ``services/calendar_mirror.py``: the sync token (`get_state`,
+`save_state`), the entries (`upsert_entries`, `entries_by_provider_ids`,
+`indexable_entries`) and their hints (`upsert_entry_hints`,
+`hinted_entry_ids`). The hints that ``commit_email_extraction`` writes against
+Selko's own events belong to ``db/events.py``; this module writes only hints
+whose ``calendar_entry_id`` is set.
 
-===========================================  ==================================
-Service call site                            db function
-===========================================  ==================================
-services/calendar_mirror.py:188              get_state
-  (sync_calendar: sync_token)
-services/calendar_mirror.py:238              upsert_entries
-  (sync_calendar: entries upsert)
-services/calendar_mirror.py:263              save_state
-  (sync_calendar: state upsert)
-services/calendar_mirror.py:330              upsert_entry_hints
-  (_write_entry_hints)
-services/calendar_mirror.py:356              entries_by_provider_ids
-  (_reload_stored)
-services/calendar_mirror.py:379              indexable_entries
-  (_index_unhinted_entries: entries)
-services/calendar_mirror.py:399              hinted_entry_ids
-  (_index_unhinted_entries: hinted ids)
-===========================================  ==================================
-
-``upsert_entries`` also returns the stored rows (``RETURNING``), which is what
-``_reload_stored`` exists to fetch because PostgREST echoed nothing; the
-integrator may drop the reload, but ``entries_by_provider_ids`` keeps it
-available unchanged.
+``upsert_entries`` returns the stored rows (``RETURNING``).
 
 Every write stamps ``updated_at`` with the transaction's ``tx.now``: the
 extraction commit's hint fingerprint covers ``calendar_entries.updated_at``,
@@ -142,8 +121,7 @@ def upsert_entries(db: Database, user_id: str, rows: list[dict[str, Any]]) -> li
 
     Each row is ``calendar_mirror.entry_row``'s dict. Its ``user_id`` must be
     the caller's and its integration the user's (``NotOwned`` otherwise).
-    On conflict every given column is overwritten (PostgREST's
-    merge-duplicates); ``id`` and ``created_at`` are kept. ``updated_at`` is
+    On conflict every given column is overwritten; ``id`` and ``created_at`` are kept. ``updated_at`` is
     the transaction's time whatever the row says. Returns the stored
     ``id, ical_uid, original_start, deleted_at, join_url`` of each row, in
     input order. All rows are written in one transaction.

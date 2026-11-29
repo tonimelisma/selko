@@ -1,10 +1,10 @@
 """Attachment work and rows.
 
-Ports of ``claim_email_attachment`` and ``finish_email_attachment``
-(docs/specs/sqlite-single-process/02-data-layer.md §2.3, 20-21), plus the
-attachment reads and writes the services made through supabase-py and asyncpg
-(§3.2, §3.8, §4: ``services/attachments.py``, ``event_processing``,
-``EmailIngestionRepository.ensure_attachment_descriptors`` / ``attachment_readiness``).
+``claim_email_attachment`` and ``finish_email_attachment`` drive an
+attachment's download; the rest are the attachment reads and writes of
+``services/attachments.py``, ``event_processing`` and the email ingestion
+repository (descriptors and readiness). The bytes are files under the data
+directory (ADR 0007).
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ def insert(db: Database, user_id: str, row: Mapping[str, Any]) -> dict[str, Any]
     """Insert an attachment row (``save_attachment_metadata``); returns the stored row.
 
     Only `INSERT_COLUMNS` are taken from ``row``; ``ingestion_status`` keeps
-    its default ``pending``, as the PostgREST insert did.
+    its default ``pending``.
     """
     unknown = set(row) - set(INSERT_COLUMNS) - {"user_id"}
     if unknown:

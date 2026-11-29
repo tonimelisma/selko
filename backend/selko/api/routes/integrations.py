@@ -98,7 +98,7 @@ async def update_email_folder(
     if not existing:
         raise HTTPException(status_code=404, detail="Email folder not found")
 
-    # The only writer of is_included (02-data-layer.md §2.11): a durable user
+    # The only writer of is_included: a durable user
     # override that also resets the folder's cursor.
     folder = db_email_sync.set_email_folder_preference(
         client, user.id, folder_id, request.is_included

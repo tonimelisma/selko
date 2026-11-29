@@ -1,11 +1,10 @@
 """Operational records: incidents, the LLM call log and the Graph failure ledger.
 
-The table calls of ``services/email_sync_health.py`` (operational_incidents),
-``services/llm_logging.py`` (llm_call_log) and ``services/msgraph.py``
-(graph_api_failures), docs/specs/sqlite-single-process/02-data-layer.md §3.6
-and §3.11. Each insert takes the row the service builds today; columns are
-taken from a whitelist, never from the payload alone, and timestamps go
-through the codec.
+Owns ``operational_incidents`` (``services/email_sync_health.py``),
+``llm_call_log`` (``services/llm_logging.py``) and ``graph_api_failures``
+(``services/msgraph.py``). Each insert takes the row the service builds;
+columns are taken from a whitelist, never from the payload alone, and
+timestamps go through the codec.
 """
 
 from __future__ import annotations
@@ -199,7 +198,7 @@ def update_incident_by_id(db: Database, incident_id: str, fields: dict[str, Any]
 def open_incidents(db: Database, key_prefix: str) -> list[dict[str, Any]]:
     """Open incidents whose key starts with ``key_prefix`` (case-sensitive, as Postgres LIKE).
 
-    PostgREST returned these unordered; they come oldest first here.
+    Oldest first.
     """
     rows = db.query(
         "SELECT * FROM operational_incidents WHERE status = 'open' "

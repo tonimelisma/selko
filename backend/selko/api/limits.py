@@ -1,8 +1,8 @@
 """Rate limiting: one limiter, keyed by verified user or by client address.
 
 The key used to come from a JWT decoded *without* checking its signature, so a
-caller could pick whose budget to spend (03-api-auth-web.md §B.1). Now a
-token counts only if it verifies; anything else is keyed by address.
+caller could pick whose budget to spend. A token counts only if it verifies;
+anything else is keyed by address.
 """
 
 from __future__ import annotations

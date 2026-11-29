@@ -61,10 +61,9 @@ def build_notifier(config: Config) -> ResendOperationalNotifier | None:
 class IngestionRuntime:
     """Owns the v2 task set and shuts it down without dropping leases."""
 
-    def __init__(self, client: Database, config: Config, *, pg_pool=None, work_listener=None, instance_id: str | None = None):
+    def __init__(self, client: Database, config: Config, *, work_listener=None, instance_id: str | None = None):
         self.client = client
         self.config = config
-        self.pg_pool = pg_pool
         self.work_listener = work_listener
         self.instance_id = instance_id or f"poller-{os.getpid()}"
         self._workers: list[EmailIngestionWorker] = []
@@ -78,7 +77,6 @@ class IngestionRuntime:
     def _new_worker(self, suffix: str) -> EmailIngestionWorker:
         return EmailIngestionWorker(
             self.client, self.config, f"{self.instance_id}-{suffix}",
-            pg_pool=self.pg_pool,
             work_listener=self.work_listener,
             health_evaluator=self._health_evaluator,
             folder_classifier=self._gateway,

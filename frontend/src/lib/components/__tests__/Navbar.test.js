@@ -8,8 +8,7 @@ vi.mock('$app/state', () => ({
 	page: { url: { pathname: '/app' }, params: {}, route: { id: '' }, status: 200, error: null, data: {}, form: null }
 }));
 
-// Mock the user store so importing Navbar never constructs the real
-// Supabase client (stores.js -> supabase.js needs env vars absent in CI).
+// The user store, controlled by the test.
 const mockUser = writable({ email: 'tester@example.com' });
 vi.mock('#lib/stores.js', () => ({
 	user: mockUser

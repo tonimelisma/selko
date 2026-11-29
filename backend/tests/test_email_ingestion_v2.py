@@ -239,7 +239,7 @@ def test_claimed_attachment_is_json_safe(db, factory, mock_config):
 
 # Validates: SEL-078
 def test_outlook_unsupported_video_attachment_is_terminal_without_provider_call(db, mock_config):
-    worker = EmailIngestionWorker(db, mock_config, "attachment-worker", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "attachment-worker")
     attachment = {"mime_type": "video/mp4", "filename": "clip.mp4"}
 
     assert asyncio.run(worker.acquire_attachment(attachment)) == "unsupported"
@@ -311,7 +311,7 @@ def test_gmail_inline_image_is_stored_rather_than_marked_unsupported(store, fact
         db, user, integration_id, provider="gmail", message_id="msg-inline",
         provider_attachment_id="inline-att-1", mime_type="image/png", filename="inline_0.png",
     )
-    worker = EmailIngestionWorker(db, mock_config, "attachment-worker", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "attachment-worker")
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
          patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
@@ -337,7 +337,7 @@ def test_a_stale_attachment_worker_cannot_record_a_stored_file(store, factory, m
         provider_attachment_id="inline-att-1", mime_type="image/png", filename="inline_0.png",
         worker_id="current-owner",
     )
-    stale = EmailIngestionWorker(db, mock_config, "stale-worker", pg_pool=db)
+    stale = EmailIngestionWorker(db, mock_config, "stale-worker")
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
          patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
@@ -352,7 +352,7 @@ def test_a_stale_attachment_worker_cannot_record_a_stored_file(store, factory, m
 def test_acquire_item_does_not_query_integrations_per_message(db, mock_config):
     """A dead per-message integrations lookup costs a round trip and can raise
     on a missing row, dead-lettering mail for an unrelated reason."""
-    worker = EmailIngestionWorker(db, mock_config, "acquisition-worker", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "acquisition-worker")
     item = {
         "id": "item-1",
         "integration_id": "integration-1",
@@ -606,7 +606,7 @@ def _sync_claim():
 @pytest.mark.asyncio
 async def test_discover_dispatch_awaits_provider_discovery(db, mock_config, provider):
     """The public discovery dispatcher must return provider totals, not a coroutine."""
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
     claim = replace(_sync_claim(), provider=provider)
     expected = {"provider_ids_seen": 2, "items_inserted": 1, "items_existing": 1}
 
@@ -621,7 +621,7 @@ async def test_discover_dispatch_awaits_provider_discovery(db, mock_config, prov
 @pytest.mark.asyncio
 async def test_reconcile_dispatch_awaits_provider_discovery(db, mock_config, provider):
     """Reconciliation must use the same awaited provider-dispatch contract."""
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
     claim = replace(_sync_claim(), provider=provider)
     expected = {"provider_ids_seen": 3, "items_inserted": 2, "items_existing": 1}
 
@@ -673,7 +673,7 @@ def _run_with(patches, coro_factory):
 def test_outlook_deleted_folder_is_removed_without_blocking_later_folders(db, factory, mock_config):
     """One folder's 404 must not abort the pass or lose other folders' cursors."""
     claim, rows = _outlook_with_folders(db, factory, mock_config, ["deleted", "current"])
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
     changes = MagicMock(side_effect=[GraphHttpError(404, "folder missing"), ([], "cursor-current")])
 
     with patch("selko.workers.email_ingestion.fetch_message_changes", changes), \
@@ -705,7 +705,7 @@ def test_gmail_history_expiry_captures_replacement_cursor_before_listing(db, fac
     """
     order: list[str] = []
     claim = _gmail_integration(db, factory, mock_config, cursor="expired-cursor")
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     def expired(*_args):
         order.append("history")
@@ -737,7 +737,7 @@ def test_gmail_history_expiry_captures_replacement_cursor_before_listing(db, fac
 def test_gmail_history_cursor_is_committed_by_the_real_upsert(db, factory, mock_config):
     """End to end on the database: the page and its cursor land together."""
     claim = _gmail_integration(db, factory, mock_config)
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
          patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
@@ -811,7 +811,7 @@ def test_gmail_excluded_folders_come_from_the_database(db, factory, mock_config)
          "name": "Newsletters", "full_path": "Newsletters", "folder_kind": "label",
          "is_included": False, "is_scannable": True},
     ])
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
     batched = {
         "kept": {"id": "kept", "labelIds": ["INBOX"]},
         "dropped": {"id": "dropped", "labelIds": ["Label_Newsletters"]},
@@ -838,7 +838,7 @@ def test_gmail_incremental_poll_does_not_fetch_the_user_profile(db, factory, moc
     its result is only consumed on initial sync and on History expiry.
     """
     claim = _gmail_integration(db, factory, mock_config)
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
          patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
@@ -856,7 +856,7 @@ def test_gmail_incremental_poll_does_not_fetch_the_user_profile(db, factory, moc
 def test_gmail_discovery_batches_metadata_and_matches_the_serial_result(db, factory, mock_config):
     """6a: batching must not change what discovery decides, only what it costs."""
     claim = _gmail_integration(db, factory, mock_config)
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     batched = {
         "message-eligible": {"id": "message-eligible", "labelIds": ["INBOX"]},
@@ -899,7 +899,7 @@ def test_gmail_reconcile_skips_known_identities_and_resumes_next_pass(db, factor
     claim = _gmail_integration(db, factory, mock_config, cursor=None, run_kind="reconcile")
     for known in ("message-0", "message-1", "message-2"):
         _discovered_item(db, mock_config, claim, known)
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
     window = [f"message-{i}" for i in range(6)]
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
@@ -924,7 +924,7 @@ def test_gmail_reconcile_does_not_bound_the_incremental_path(db, factory, mock_c
     """Only reconcile passes are bounded; an incremental delta is already O(delta)."""
     mock_config.email_reconcile_max_identities = 1
     claim = _gmail_integration(db, factory, mock_config)
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
          patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
@@ -985,7 +985,7 @@ def test_attachment_failure_cannot_touch_provider_cursors(db, factory, mock_conf
         [{"provider_attachment_id": "att-1", "filename": "x.png", "mime_type": "image/png"}],
     )
     state_before = es.get_sync_state(db, integration_id)
-    worker = EmailIngestionWorker(db, mock_config, "attachment-worker", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "attachment-worker")
 
     async def scenario():
         with patch.object(worker, "acquire_attachment", new=AsyncMock(side_effect=RuntimeError("download failed"))):
@@ -1013,7 +1013,7 @@ def test_outlook_attachment_decodes_base64_and_skips_item_attachments(store, fac
     first = db_attachments.claim_email_attachment(db, "attachment-worker", 900)
     second = db_attachments.claim_email_attachment(db, "attachment-worker", 900)
     by_provider = {a["provider_attachment_id"]: a for a in (first, second)}
-    worker = EmailIngestionWorker(db, mock_config, "attachment-worker", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "attachment-worker")
     encoded = base64.b64encode(b"outlook bytes").decode("ascii")
     listing = [
         {"@odata.type": "#microsoft.graph.itemAttachment", "id": "item-1"},
@@ -1247,7 +1247,7 @@ def test_a_transient_discovery_failure_does_not_expire_the_integration(db, facto
 def test_run_acquisition_once_does_not_mark_terminal_on_code(db, mock_config):
     """The worker must not pass a hardcoded terminal flag derived from a code
     substring; the default classifier path inside fail_item handles it."""
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
     item = {"id": "item-1", "provider": "gmail", "user_id": "u",
             "provider_message_id": "m", "provider_folder_ids": ["INBOX"]}
 
@@ -1290,7 +1290,7 @@ def test_outlook_token_expiring_mid_pass_refreshes_instead_of_expiring_the_accou
     ingestion until the user reconnects — even though the refresh token is fine.
     """
     claim, rows = _outlook_with_folders(db, factory, mock_config, ["f1", "f2"])
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     tokens_used: list[str] = []
 
@@ -1318,7 +1318,7 @@ def test_outlook_resync_sentinel_is_never_persisted_as_a_cursor(db, factory, moc
     from selko.services.outlook import RESYNC_REQUIRED
 
     claim, _rows = _outlook_with_folders(db, factory, mock_config, ["f1"])
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     patches = _outlook_patches()
     with patch("selko.workers.email_ingestion.fetch_message_changes", return_value=([], RESYNC_REQUIRED)):
@@ -1333,7 +1333,7 @@ def test_outlook_resync_sentinel_is_never_persisted_as_a_cursor(db, factory, moc
 def test_discover_heartbeats_around_long_listing(db, factory, mock_config):
     """R4: listing must heartbeat before and after long provider calls, not just before upsert."""
     claim = _gmail_integration(db, factory, mock_config, cursor="cursor-1")
-    worker = EmailIngestionWorker(db, mock_config, "w-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "w-1")
     # The lease belongs to worker-1 (the claimant); heartbeat as that worker.
     worker.worker_id = "worker-1"
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
@@ -1356,7 +1356,7 @@ def test_discovery_stops_when_the_lease_was_taken_over(db, factory, mock_config)
 
     claim = _gmail_integration(db, factory, mock_config, cursor="cursor-1")
     _set(db, "email_sync_state", "integration_id", claim.integration_id, lease_owner="someone-else")
-    worker = EmailIngestionWorker(db, mock_config, "worker-1", pg_pool=db)
+    worker = EmailIngestionWorker(db, mock_config, "worker-1")
 
     with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
          patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
@@ -1397,7 +1397,7 @@ class TestExecutorConcurrency:
     """C4: backpressure belongs at the claim, not at the work."""
 
     def _worker(self, db, mock_config, width: int):
-        return EmailIngestionWorker(db, _concurrency_config(mock_config, width), "c4-worker", pg_pool=db)
+        return EmailIngestionWorker(db, _concurrency_config(mock_config, width), "c4-worker")
 
     # Validates: SEL-051
     @pytest.mark.asyncio

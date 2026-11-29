@@ -53,7 +53,7 @@ def get_current_user(
     """The verified user behind the request's Selko access token.
 
     Verified locally (signature, expiry, issuer, audience): no database read
-    and no network call per request (03-api-auth-web.md §B.6).
+    and no network call per request (docs/design/auth.md).
     """
     if not authorization:
         raise HTTPException(
