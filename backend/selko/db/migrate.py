@@ -40,6 +40,70 @@ class MigrationError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Withdrawn:
+    """A migration that shipped, was withdrawn, and whose number was reused.
+
+    A database that applied it is returned to the state before it, by
+    ``undo_sql``, and its ledger row removed, so the replacement applies as on
+    any other database. Only a migration whose undo is exact may be listed.
+    """
+
+    version: int
+    name: str
+    sha256: str
+    undo_sql: str
+
+
+# 0004_drop_event_repair_audit.sql dropped the table only when it was empty
+# (its guard failed otherwise, which is what stopped production's start), so
+# re-creating the empty table from 0001_initial.sql restores the state exactly.
+# Production never applied it; a development database may have (ADR 0019).
+WITHDRAWN: tuple[Withdrawn, ...] = (
+    Withdrawn(
+        4,
+        "0004_drop_event_repair_audit.sql",
+        "1ffed729b82d7833e9fb6f22f0d682ad709a1609d90216f9c61605ee94b627a9",
+        """CREATE TABLE event_repair_audit (
+    id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    event_id TEXT,
+    action TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    pre_change TEXT NOT NULL DEFAULT '[]' CHECK (pre_change IS NULL OR json_valid(pre_change)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f','now') || '000Z'),
+    CONSTRAINT event_repair_audit_action_check CHECK ((action IN ('merge_duplicate_group', 'merge_source', 'cancel_event', 'resolve_proposal'))),
+    CONSTRAINT event_repair_audit_pkey PRIMARY KEY (id),
+    CONSTRAINT event_repair_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX event_repair_audit_event_created_idx ON event_repair_audit (event_id, created_at DESC);
+CREATE INDEX event_repair_audit_user_created_idx ON event_repair_audit (user_id, created_at DESC);
+""",
+    ),
+)
+
+
+def _undo_withdrawn(conn: sqlite3.Connection, done: dict[int, tuple[str, str]]) -> None:
+    """Return a database that applied a withdrawn migration to the state before it."""
+    for w in WITHDRAWN:
+        if done.get(w.version) != (w.name, w.sha256):
+            continue
+        later = sorted(v for v in done if v > w.version)
+        if later:
+            raise MigrationError(
+                f"database applied withdrawn {w.name} and later migrations {later}; restore a backup"
+            )
+        conn.executescript(
+            "BEGIN IMMEDIATE;\n" + w.undo_sql
+            + f"\nDELETE FROM schema_migrations WHERE version = {w.version};\n"
+            + f"PRAGMA user_version = {w.version - 1};\n"
+        )
+        conn.execute("COMMIT")
+        del done[w.version]
+        logger.warning("migrate: undid the withdrawn migration %s", w.name)
+
+
+@dataclass(frozen=True)
 class Migration:
     version: int
     name: str
@@ -108,6 +172,7 @@ def migrate(
         conn.execute("PRAGMA foreign_keys = ON")
         _register_trigger_functions(conn)
         done = applied(conn)
+        _undo_withdrawn(conn, done)
         for version, (name, sha) in done.items():
             match = next((m for m in migrations if m.version == version), None)
             if match is None:

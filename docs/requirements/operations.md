@@ -97,6 +97,11 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   read its events. [verified]
 - **SEL-694** Selko shall keep no `action_history` table, and if the table holds a row when the
   migration that drops it runs, then Selko shall fail that migration and keep the row. [verified]
+- **SEL-696** When Selko retires `event_repair_audit`, it shall move every row, all columns as JSON,
+  into `retired_rows` and drop the table in one transaction, with or without rows present; and a
+  database that applied the withdrawn `0004_drop_event_repair_audit.sql` shall be returned to the
+  state before it and migrated the same way. [verified]
+- **SEL-697** When an account is deleted, Selko shall delete its rows in `retired_rows`. [verified]
 
 ## Startup
 

@@ -338,12 +338,21 @@ identifiers and component content are not stored.
 
 **Unique Constraint:** `(email_id, component_index)`.
 
-### `event_repair_audit`
+### `retired_rows`
 
-Service-only, append-only audit rows for the reviewed duplicate/cancellation
-repair tool. It stores UUIDs, action, reason, actor, and content-free
-pre-change hashes/counts; it does not store email or event content.
+The rows of a table that left the schema, kept as evidence (ADR 0019). Nothing in the code reads
+it.
 
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | integer, PK | Row number |
+| `source_table` | text | The retired table (`event_repair_audit`) |
+| `user_id` | uuid, FK, nullable | The owner; references `users.id` (CASCADE delete) |
+| `row_json` | json | Every column of the original row |
+| `retired_at` | timestamptz | When the migration moved it |
+
+`event_repair_audit` (the repair tool's content-free audit trail of a repair applied in
+production) was retired here by `0004_retire_event_repair_audit.sql`.
 
 ### `sender_rules`
 

@@ -7,6 +7,7 @@ and fails if the SQLite version loses it.
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
@@ -23,7 +24,7 @@ POSTGRES_TABLES = {
     "attachments", "calendar_entries", "calendar_mirror_state",
     "calendar_sync_log", "calendar_work_items", "email_calendar_components",
     "email_folders", "email_ingestion_items", "email_sync_runs", "email_sync_state",
-    "emails", "event_change_proposals", "event_identity_hints", "event_repair_audit",
+    "emails", "event_change_proposals", "event_identity_hints",
     "event_sources", "events", "global_limits", "graph_api_failures",
     "integration_recoveries", "integrations", "llm_call_log", "oauth_states",
     "operational_incidents", "sender_rules",
@@ -94,6 +95,107 @@ def test_dropping_action_history_refuses_to_destroy_rows(tmp_path):
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT count(*) FROM action_history").fetchone()[0] == 1
     assert current_version(conn) == 2
+
+
+WITHDRAWN_0004 = Path(__file__).parent / "fixtures" / "withdrawn_migrations" / "0004_drop_event_repair_audit.sql"
+AUDIT_ROW = ("r1", "u1", "e1", "resolve_proposal", "duplicate repair", "operator",
+             '[{"hash": "abc", "count": 2}]', "2026-08-20T10:00:00.000000Z")
+
+
+def _schema_3_with_audit_rows(path: Path, tmp_path: Path, rows: int) -> None:
+    _migrated_to(path, tmp_path, 3)
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO accounts (id, email, password_hash, created_at, updated_at) VALUES ('u1', 'u1@example.test', 'x', '2026-01-01T00:00:00.000000Z', '2026-01-01T00:00:00.000000Z')")
+        conn.execute("INSERT INTO users (id, email) VALUES ('u1', 'u1@example.test')")
+        for i in range(rows):
+            conn.execute("INSERT INTO event_repair_audit (id, user_id, event_id, action, reason, actor, pre_change, created_at)"
+                         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (f"r{i + 1}", *AUDIT_ROW[1:]))
+
+
+def _withdrawn_chain(tmp_path: Path) -> Path:
+    """0001-0003 as shipped plus the withdrawn 0004, as release 769ac0cf carried them."""
+    chain = tmp_path / "withdrawn-chain"
+    chain.mkdir()
+    for m in available()[:3]:
+        (chain / m.name).write_text(m.sql, encoding="utf-8")
+    (chain / WITHDRAWN_0004.name).write_text(WITHDRAWN_0004.read_text(encoding="utf-8"), encoding="utf-8")
+    return chain
+
+
+# Validates: SEL-696
+def test_the_withdrawn_drop_fails_on_a_table_with_rows(tmp_path):
+    """Why 0004 was replaced: production's table holds rows, and the old guard refused them."""
+    path = tmp_path / "selko.db"
+    _schema_3_with_audit_rows(path, tmp_path, 1)
+    with pytest.raises(MigrationError, match="0004_drop_event_repair_audit.sql failed"):
+        migrate(path, _withdrawn_chain(tmp_path))
+
+
+# Validates: SEL-696
+def test_retiring_event_repair_audit_keeps_its_rows(tmp_path):
+    path = tmp_path / "selko.db"
+    _schema_3_with_audit_rows(path, tmp_path, 1)
+
+    assert migrate(path) == ["0004_retire_event_repair_audit.sql"]
+
+    conn = sqlite3.connect(path)
+    assert "event_repair_audit" not in _tables(conn)
+    (source, user_id, row_json), = conn.execute("SELECT source_table, user_id, row_json FROM retired_rows").fetchall()
+    assert (source, user_id) == ("event_repair_audit", "u1")
+    assert json.loads(row_json) == {
+        "id": "r1", "user_id": "u1", "event_id": "e1", "action": "resolve_proposal",
+        "reason": "duplicate repair", "actor": "operator",
+        "pre_change": [{"hash": "abc", "count": 2}], "created_at": "2026-08-20T10:00:00.000000Z",
+    }
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+# Validates: SEL-696
+def test_retiring_an_empty_event_repair_audit(tmp_path):
+    path = tmp_path / "selko.db"
+    _schema_3_with_audit_rows(path, tmp_path, 0)
+
+    migrate(path)
+
+    conn = sqlite3.connect(path)
+    assert "event_repair_audit" not in _tables(conn)
+    assert conn.execute("SELECT count(*) FROM retired_rows").fetchone()[0] == 0
+
+
+# Validates: SEL-696
+def test_a_database_that_applied_the_withdrawn_drop_migrates_to_the_replacement(tmp_path):
+    """A development database that ran release 769ac0cf on an empty table."""
+    from selko.db.migrate import WITHDRAWN
+    import hashlib
+
+    assert hashlib.sha256(WITHDRAWN_0004.read_bytes()).hexdigest() == WITHDRAWN[0].sha256
+    path = tmp_path / "selko.db"
+    _schema_3_with_audit_rows(path, tmp_path, 0)
+    migrate(path, _withdrawn_chain(tmp_path))
+    assert "event_repair_audit" not in _tables(sqlite3.connect(path))
+
+    assert migrate(path) == ["0004_retire_event_repair_audit.sql"]
+
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT name FROM schema_migrations WHERE version = 4").fetchone()[0] == \
+        "0004_retire_event_repair_audit.sql"
+    assert {"retired_rows"} <= _tables(conn) and "event_repair_audit" not in _tables(conn)
+    assert migrate(path) == []
+
+
+# Validates: SEL-697
+def test_deleting_an_account_deletes_its_retired_rows(tmp_path):
+    from selko.db import accounts as account_rows
+
+    path = tmp_path / "selko.db"
+    _schema_3_with_audit_rows(path, tmp_path, 2)
+    migrate(path)
+    database = Database(path)
+    try:
+        assert account_rows.delete_account(database, "u1")
+        assert database.query("SELECT count(*) AS n FROM retired_rows")[0]["n"] == 0
+    finally:
+        database.close()
 
 
 # Validates: SEL-619

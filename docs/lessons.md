@@ -26,10 +26,9 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
 - **Call sites are part of the increment.** Code behind a flag or injected dependency shipped three
   times with no caller and a green suite; `test_reachability.py` now fails on unreachable modules.
 - **A schema object and the code that fills it land together.** `action_history` sat with no
-  writer until 0003 dropped it. `event_repair_audit` is still in the schema: the release carrying
-  its guarded drop (0004) never became healthy in production, and the only production-only input
-  to that release was the table's data (#22). Know a table's production row count before a drop
-  ships.
+  writer until 0003 dropped it. `event_repair_audit`'s guarded drop stopped production's start (#22):
+  the table held the audit trail of a real repair. Its rows now live in `retired_rows` (ADR 0019).
+  Know what production holds before a migration ships that depends on it.
 - **A dry run cannot catch a write-path defect.** A backfill's dry run was green and its first real
   insert failed on a column it never fetched. Rehearse writes against a copy.
 - **Never swallow a data-access failure at debug level.** A broken select hidden that way meant no
