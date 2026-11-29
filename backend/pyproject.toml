@@ -50,6 +50,11 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 asyncio_mode = "auto"
+# A test that runs past the limit dumps every thread's stack and ends the run,
+# so a hang fails the lane instead of stalling it. The slowest test takes a
+# few seconds.
+faulthandler_timeout = 120
+faulthandler_exit_on_timeout = true
 markers = [
     "integration: marks tests as integration tests (deselect with '-m \"not integration\"')",
     "production: read-only smoke tests for production",

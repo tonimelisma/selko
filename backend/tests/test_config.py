@@ -301,6 +301,32 @@ class TestBackgroundProcessingDefaults:
         assert "GOOGLE_CLIENT_ID" not in os.environ
 
 
+class TestLoadConfigWithoutConfiguration:
+    """No env file and no configuring variable."""
+
+    # Validates: SEL-670
+    def test_raises_config_error_naming_the_file(self, monkeypatch, tmp_path):
+        """An exception, not SystemExit: SystemExit raised on an event loop
+        thread ends that thread silently and hangs whoever waits on it."""
+        from selko import config as config_module
+
+        monkeypatch.setattr(config_module, "PROJECT_ROOT", tmp_path)
+        monkeypatch.setenv("ENVIRONMENT", "development")
+        monkeypatch.delenv("SELKO_JWT_SECRET", raising=False)
+        monkeypatch.delenv("SELKO_DATA_DIR", raising=False)
+
+        with pytest.raises(config_module.ConfigError, match=str(tmp_path / ".env")):
+            config_module.load_config()
+
+    # Validates: SEL-667
+    def test_invalid_environment_raises_config_error(self, monkeypatch):
+        from selko import config as config_module
+
+        monkeypatch.setenv("ENVIRONMENT", "nonsense")
+        with pytest.raises(config_module.ConfigError, match="development"):
+            config_module.load_config()
+
+
 class TestAttachmentLimitsDefaults:
     """Test per-type attachment size limit defaults."""
 

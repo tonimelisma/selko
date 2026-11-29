@@ -223,9 +223,8 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   ignoring empty entries, and default to the four local development origins when it is unset.
   [verified]
 - **SEL-670** If neither the environment's env file nor SELKO_JWT_SECRET or SELKO_DATA_DIR is
-  present, then Selko shall exit at startup with a message naming the missing file.
-  unverified: no test removes all configuration and expects the exit; checked by reading
-  `load_config` in `backend/selko/config.py`.
+  present, then Selko shall refuse to load its configuration with a `ConfigError` naming the
+  missing file, never with `SystemExit`. [verified]
 - **SEL-671** If SELKO_JWT_SECRET is shorter than 32 bytes, then Selko shall refuse to start.
   unverified: the check is in `TokenKeys` (`backend/selko/services/accounts.py`) and no test
   constructs a short key.
@@ -295,3 +294,5 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   canonical file. [verified]
 - **SEL-691** Selko shall hash prompt and scorer source by normalized syntax, so comment and
   whitespace changes keep cached eval results while logic changes invalidate them. [verified]
+- **SEL-692** If a backend test runs longer than the suite's per-test timeout (120 s), then the
+  backend lane shall dump every thread's stack and end the run red. [verified]

@@ -1,10 +1,16 @@
 """Pytest fixtures for Selko tests."""
 
 import os
+import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 
+from selko import config as config_module
 from selko.config import Config
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # `db` and `factory`: a fresh SQLite database per test (selko.db).
 pytest_plugins = ["tests.sqlite_fixtures"]
@@ -27,9 +33,22 @@ def pytest_configure(config):
     # environment it sets up, on the Mac (az login) as in CI.
     if not config.getoption("--run-llm"):
         os.environ.setdefault("SELKO_KEYVAULT_AUTH", "off")
+    # load_config() reads the env file under PROJECT_ROOT. Every run sees the
+    # template, the same file on every machine, never the developer's .env
+    # (or its absence, which made load_config() refuse to load).
+    env_root = Path(tempfile.mkdtemp(prefix="selko-test-env-"))
+    shutil.copyfile(_REPO_ROOT / ".env.example", env_root / ".env")
+    config._selko_env_root = env_root
+    config_module.PROJECT_ROOT = env_root
     config.addinivalue_line(
         "markers", "llm: marks tests as requiring real LLM API calls (deselect with '-m \"not llm\"')"
     )
+
+
+def pytest_unconfigure(config):
+    env_root = getattr(config, "_selko_env_root", None)
+    if env_root is not None:
+        shutil.rmtree(env_root, ignore_errors=True)
 
 
 def pytest_collection_modifyitems(config, items):

@@ -26,7 +26,7 @@ from selko.services.events import EventsError
 from selko.services.request_metrics import request_metrics
 from selko.services.integrations import IntegrationError, OAuthStateError
 from selko.services.quotas import QuotaExceededError
-from selko.config import load_config
+from selko.config import ConfigError, load_config
 from selko.logging import setup_logging
 from selko.services.memory_monitor import start_memory_monitor
 from selko.workers.pool import WorkerPool
@@ -147,7 +147,7 @@ def create_app() -> FastAPI:
     try:
         config = load_config()
         allowed_origins = config.allowed_origins
-    except SystemExit:
+    except ConfigError:
         # Config not available (e.g., during test collection without env vars)
         # Use default localhost origins for CORS
         config = None

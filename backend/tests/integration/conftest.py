@@ -5,11 +5,22 @@ The database is the SQLite `db` / `factory` pair from tests/sqlite_fixtures.py
 sample payloads and LLM doubles the integration tests share.
 """
 
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
 from selko.config import load_config
+
+_HERE = Path(__file__).parent
+
+
+def pytest_collection_modifyitems(items):
+    """Everything under this directory is an integration test, marked or not,
+    so the unit lane (`-m "not integration"`) never runs it a second time."""
+    for item in items:
+        if _HERE in Path(item.fspath).parents:
+            item.add_marker(pytest.mark.integration)
 
 
 @pytest.fixture(autouse=True)
