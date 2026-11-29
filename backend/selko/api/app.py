@@ -19,6 +19,8 @@ from selko.api.routes import (
 from selko.api.routes.auth import router as auth_router
 from selko.api.routes.client import router as client_router
 from selko.api.routes.live import router as live_router
+from selko.api.schemas.common import ErrorCode, error_detail
+from selko.db import errors as db_errors
 from selko.services.auth import AuthenticationError
 from selko.services.calendars import CalendarsError
 from selko.services.emails import EmailError
@@ -33,6 +35,18 @@ from selko.workers.pool import WorkerPool
 
 setup_logging()
 logger = logging.getLogger(__name__)
+
+# Data-layer errors with a meaning for the client: (type, status, code, message).
+# The first match wins; any other DbError is an unhandled 500.
+_DB_ERROR_RESPONSES: tuple[tuple[type[db_errors.DbError], int, str, str], ...] = (
+    (db_errors.ProposalStateError, 409, ErrorCode.PROPOSAL_NOT_PENDING,
+     "This change was already decided elsewhere"),
+    (db_errors.StaleProposal, 409, ErrorCode.STALE_PROPOSAL,
+     "This change was updated before your decision; review it again"),
+    (db_errors.NotFound, 404, ErrorCode.NOT_FOUND, "Not found"),
+    (db_errors.NotOwned, 404, ErrorCode.NOT_FOUND, "Not found"),
+    (db_errors.DbBusy, 503, ErrorCode.DATABASE_BUSY, "Selko is busy; try again in a moment"),
+)
 
 # Global worker pool instance
 worker_pool: WorkerPool = None
@@ -280,6 +294,28 @@ def create_app() -> FastAPI:
             status_code=500,
             content={"error": "calendars_error", "detail": "Calendar operation failed"},
         )
+
+    @app.exception_handler(db_errors.DbError)
+    async def db_error_handler(request: Request, exc: db_errors.DbError):
+        """The data layer's typed failures that are the caller's to act on.
+
+        A decision another tab already made is a conflict the web app answers
+        by refreshing; a write lock held past busy_timeout is the one transient
+        failure, worth a retry. Anything else is a defect: a logged 500.
+        """
+        for error_type, status_code, code, message in _DB_ERROR_RESPONSES:
+            if isinstance(exc, error_type):
+                logger.info(
+                    "%s %s -> %s %s (%s)",
+                    request.method, request.url.path, status_code, code, type(exc).__name__,
+                )
+                headers = {"Retry-After": "1"} if status_code == 503 else None
+                return JSONResponse(
+                    status_code=status_code,
+                    content=error_detail(code, message),
+                    headers=headers,
+                )
+        return await unhandled_exception_handler(request, exc)
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):

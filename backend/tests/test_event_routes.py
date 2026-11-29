@@ -10,6 +10,8 @@ tests, `TestEventUndo`), which stubbed the Supabase client.
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import pytest
@@ -205,13 +207,148 @@ def test_reject_change_restores_and_resolves(api, db, factory, owner):
 
 
 # Validates: SEL-218
-def test_change_routes_need_a_pending_proposal(api, factory, owner):
+def test_change_routes_need_a_pending_proposal(full_api, factory, owner):
+    """No pending proposal: already decided (another tab) -- a conflict, not a bad request."""
     user, headers = owner
     event = _event(factory, user)
 
     for action in ("apply-change", "reject-change"):
-        response = api.post(f"/events/{event}/{action}", headers=headers)
-        assert response.status_code == 400, action
+        response = full_api.post(f"/events/{event}/{action}", headers=headers)
+        assert response.status_code == 409, action
+        assert response.json()["error"] == "PROPOSAL_NOT_PENDING", action
+
+
+# --- data-layer errors on the real app ------------------------------------------
+
+
+@pytest.fixture
+def full_api(db):
+    """create_app(): the app-level exception handlers, which the bare router lacks."""
+    from selko.api.app import create_app
+
+    runtime.use_database(db)
+    app = create_app()
+    app.state.db = db
+    app.dependency_overrides[deps.get_config] = lambda: Config(environment="development", jwt_secret=SECRET)
+    yield TestClient(app, raise_server_exceptions=False)
+    app.dependency_overrides.clear()
+    runtime.use_database(None)
+
+
+# Validates: SEL-221
+def test_two_tabs_applying_the_same_change_get_one_200_and_one_409(full_api, db, factory, owner):
+    user, headers = owner
+    event = _event(factory, user)
+    proposal = _pending_change(factory, user, event)
+    start = threading.Barrier(2)
+
+    def apply():
+        start.wait()
+        return full_api.post(f"/events/{event}/apply-change", headers=headers)
+
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(lambda _: apply(), range(2)))
+
+    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
+    conflict = next(r for r in responses if r.status_code == 409).json()
+    assert conflict == {"error": "PROPOSAL_NOT_PENDING", "detail": "This change was already decided elsewhere"}
+    assert factory.row("event_change_proposals", proposal)["status"] == "applied"
+    assert [(w["action"], w["status"]) for w in _work(db, event)] == [("upsert", "pending")], "applied once"
+
+
+# Validates: SEL-221
+def test_a_proposal_decided_between_read_and_click_is_a_409(full_api, db, factory, owner):
+    """The route read the proposal as pending; the transition finds it decided."""
+    from selko.db import proposals as db_proposals
+    from selko.services.events import reject_change_proposal
+
+    user, headers = owner
+    event = _event(factory, user)
+    _pending_change(factory, user, event)
+    stale = db_proposals.get_pending(db, user, event)
+    reject_change_proposal(db, event, user_id=user)  # another tab decides first
+
+    with patch("selko.api.routes.events.db_proposals.get_pending", return_value=stale):
+        response = full_api.post(f"/events/{event}/apply-change", headers=headers)
+
+    assert response.status_code == 409, response.text
+    assert response.json() == {"error": "PROPOSAL_NOT_PENDING",
+                               "detail": "This change was already decided elsewhere"}
+    assert factory.row("events", event)["location"] == "Park", "the rejection stands"
+
+
+# Validates: SEL-221
+def test_an_undo_that_loses_the_race_is_a_409(full_api, db, factory, owner):
+    """Another tab undid the change after this request read it as applied."""
+    from selko.db import proposals as db_proposals
+    from selko.services.events import apply_change_proposal, undo_history_event
+
+    user, headers = owner
+    event = _event(factory, user)
+    _pending_change(factory, user, event)
+    apply_change_proposal(db, event, user_id=user)
+    applied = db_proposals.latest_applied(db, user, event)
+    undo_history_event(db, event, user)  # the other tab
+
+    with patch("selko.services.events.db_proposals.latest_applied", return_value=applied):
+        response = full_api.post(f"/events/{event}/undo", json={"force": False}, headers=headers)
+
+    assert response.status_code == 409, response.text
+    assert response.json()["error"] == "PROPOSAL_NOT_PENDING"
+
+
+# Validates: SEL-221
+def test_a_stale_proposal_is_a_409(full_api, factory, owner):
+    from selko.db.errors import StaleProposal
+
+    user, headers = owner
+    event = _event(factory, user)
+    _pending_change(factory, user, event)
+
+    with patch("selko.services.events.db_proposals.apply_event_change_proposal",
+               side_effect=StaleProposal("proposal changed before transition")):
+        response = full_api.post(f"/events/{event}/apply-change", headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["error"] == "STALE_PROPOSAL"
+
+
+# Validates: SEL-693
+def test_a_busy_database_is_a_503_with_retry_after(full_api, db, factory, owner):
+    """A real lock: another connection holds the write lock past busy_timeout."""
+    import sqlite3
+
+    user, headers = owner
+    event = _event(factory, user)
+    _pending_change(factory, user, event)
+    db._writer.execute("PRAGMA busy_timeout = 50")
+    holder = sqlite3.connect(db.path, isolation_level=None)
+    try:
+        holder.execute("BEGIN IMMEDIATE")
+        response = full_api.post(f"/events/{event}/apply-change", headers=headers)
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+
+    assert response.status_code == 503, response.text
+    assert response.json() == {"error": "DATABASE_BUSY", "detail": "Selko is busy; try again in a moment"}
+    assert response.headers["Retry-After"] == "1"
+
+
+# Validates: SEL-693
+def test_a_data_layer_not_owned_is_a_404(full_api, factory, owner):
+    from selko.db.errors import NotOwned
+
+    user, headers = owner
+    event = _event(factory, user)
+    _pending_change(factory, user, event)
+
+    with patch("selko.services.events.db_proposals.apply_event_change_proposal",
+               side_effect=NotOwned("event is not owned by the caller")):
+        response = full_api.post(f"/events/{event}/apply-change", headers=headers)
+
+    assert response.status_code == 404
+    assert response.json() == {"error": "NOT_FOUND", "detail": "Not found"}
 
 
 # --- undo ----------------------------------------------------------------------

@@ -34,6 +34,11 @@ class ErrorCode:
 
     # Database
     DATABASE_ERROR = "DATABASE_ERROR"
+    DATABASE_BUSY = "DATABASE_BUSY"
+
+    # Review decisions
+    PROPOSAL_NOT_PENDING = "PROPOSAL_NOT_PENDING"
+    STALE_PROPOSAL = "STALE_PROPOSAL"
 
     # Sync
     SYNC_FAILED = "SYNC_FAILED"

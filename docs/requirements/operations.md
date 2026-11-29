@@ -222,6 +222,9 @@ metrics, error bodies, configuration, operator commands, repository guards and v
 - **SEL-669** Selko shall read ALLOWED_ORIGINS as a comma-separated list, trimming whitespace and
   ignoring empty entries, and default to the four local development origins when it is unset.
   [verified]
+- **SEL-693** If the data layer raises `NotFound` or `NotOwned` out of a route, then Selko shall
+  answer 404 `NOT_FOUND`; if it raises `DbBusy` (the write lock held past `busy_timeout`), 503
+  `DATABASE_BUSY` with `Retry-After: 1`; any other data-layer error is an unhandled 500. [verified]
 - **SEL-670** If neither the environment's env file nor SELKO_JWT_SECRET or SELKO_DATA_DIR is
   present, then Selko shall refuse to load its configuration with a `ConfigError` naming the
   missing file, never with `SystemExit`. [verified]

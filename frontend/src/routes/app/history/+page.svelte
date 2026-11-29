@@ -8,6 +8,7 @@
 		queueEmailReprocess
 	} from '#lib/services/email-history.js';
 	import { syncEventToCalendar, undoHistoryEvent } from '#lib/api/backend.js';
+	import { isDecidedElsewhere } from '#lib/errors.js';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import StateTag from '#lib/components/StateTag.svelte';
@@ -533,8 +534,14 @@
 		startProcessing(event.id);
 		try {
 			const { error: undoError } = await undoHistoryEvent(event.id, options);
+			if (isDecidedElsewhere(undoError)) {
+				// Already undone elsewhere: show the history as it is now.
+				undoConflict = null;
+				await loadEvents();
+				return;
+			}
 			if (undoError) {
-				if (undoError.code === 'CALENDAR_DIVERGED' || undoError.status === 409) {
+				if (undoError.code === 'CALENDAR_DIVERGED') {
 					undoConflict = {
 						event,
 						conflict: undoError.conflict || {

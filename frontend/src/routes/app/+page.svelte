@@ -28,6 +28,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
 	import InlineActionError from '#lib/components/InlineActionError.svelte';
+	import { isDecidedElsewhere } from '#lib/errors.js';
 	import { resolveEventSender } from '#lib/event-sender.js';
 	import { hasWritableCalendar } from '#lib/calendar-providers.js';
 	import * as liveUpdates from '#lib/live-updates.js';
@@ -221,7 +222,8 @@
 			const { error } = await undoHistoryEvent(ev.id);
 			if (error) {
 				hadError = true;
-				setEventError(ev.id, error.message);
+				// Already undone elsewhere: the reload below shows the truth.
+				if (!isDecidedElsewhere(error)) setEventError(ev.id, error.message);
 				// Remove optimistically restored event on failure
 				events = events.filter((e) => e.id !== ev.id);
 			} else {
@@ -449,6 +451,10 @@
 		try {
 			const { error: applyError } = await applyEventChange(event.id);
 			if (applyError) {
+				if (isDecidedElsewhere(applyError)) {
+					await loadEvents();
+					return;
+				}
 				events = previous;
 				setEventError(event.id, applyError.message);
 				return;
@@ -471,6 +477,10 @@
 		try {
 			const { error: rejectError } = await rejectEventChange(event.id);
 			if (rejectError) {
+				if (isDecidedElsewhere(rejectError)) {
+					await loadEvents();
+					return;
+				}
 				events = previous;
 				setEventError(event.id, rejectError.message);
 				return;
@@ -535,6 +545,7 @@
 	/** @param {any[]} eventsList */
 	async function handleRejectAllChange(eventsList) {
 		const rejected = [];
+		let decidedElsewhere = false;
 		for (const event of eventsList) {
 			if (processingEvents.has(event.id)) continue;
 			setEventError(event.id, '');
@@ -545,7 +556,9 @@
 			const next = new Set(processingEvents);
 			next.delete(event.id);
 			processingEvents = next;
-			if (rejectError) {
+			if (isDecidedElsewhere(rejectError)) {
+				decidedElsewhere = true;
+			} else if (rejectError) {
 				events = previous;
 				setEventError(event.id, rejectError.message);
 			} else {
@@ -553,6 +566,7 @@
 			}
 		}
 		if (rejected.length > 0) showRejectUndo(rejected);
+		if (decidedElsewhere) await loadEvents();
 	}
 
 	/**

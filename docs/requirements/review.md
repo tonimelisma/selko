@@ -59,13 +59,17 @@ how updates are routed by provenance; declined-event terminality; and undo.
   delete it only if it carries a provider event id and was never synced by Selko, removing all its
   proposals and sources, and shall refuse the delete for any other event. [verified]
 - **SEL-218** If the event has no pending proposal, then apply-change and reject-change shall
-  answer 400, and the data layer shall raise `ProposalStateError` for a proposal that is not the
-  owner's pending one and `NotOwned` for another user's event. [verified]
+  answer 409 `PROPOSAL_NOT_PENDING`, and the data layer shall raise `ProposalStateError` for a
+  proposal that is not the owner's pending one and `NotOwned` for another user's event. [verified]
 - **SEL-219** If a transition is given an expected proposal hash that no longer matches the stored
   proposal, then Selko shall raise `StaleProposal` and change nothing. [verified]
 - **SEL-220** If an apply asks for a review status other than `active`/`cancelled` or a calendar
   action other than `upsert`/`cancel`, or a reject gives a reason other than `user_rejected` or
   `repair_operator`, then Selko shall refuse it and roll back. [verified]
+- **SEL-221** If a review decision (apply-change, reject-change, undo) finds its proposal already
+  decided, then Selko shall answer 409 `PROPOSAL_NOT_PENDING`, and if the proposal changed under
+  it, 409 `STALE_PROPOSAL`, so two tabs deciding the same change get one success and one 409.
+  [verified]
 
 ## Routing of updates
 

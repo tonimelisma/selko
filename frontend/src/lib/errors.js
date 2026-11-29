@@ -69,3 +69,19 @@ export function toAppError(error) {
 	}
 	return new AppError(ERROR_MESSAGES.UNKNOWN, 'UNKNOWN', error);
 }
+
+/**
+ * Codes of a 409 that means the review decision was already made elsewhere
+ * (another tab, or a change superseded between read and click).
+ */
+const DECIDED_ELSEWHERE = new Set(['PROPOSAL_NOT_PENDING', 'STALE_PROPOSAL']);
+
+/**
+ * True when an accept, reject or undo failed only because the decision was
+ * already made elsewhere: the page refreshes, with no error to show.
+ * @param {{ status?: number, code?: string | null } | null | undefined} error
+ * @returns {boolean}
+ */
+export function isDecidedElsewhere(error) {
+	return Boolean(error && error.status === 409 && error.code && DECIDED_ELSEWHERE.has(error.code));
+}

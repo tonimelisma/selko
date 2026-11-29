@@ -104,6 +104,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/events/review" | jq
 EVENT_ID=<id from the New lane>
 curl -s -X POST "$API/events/$EVENT_ID/accept" -H "Authorization: Bearer $TOKEN"
 # Changes lane: POST /events/{id}/apply-change or /reject-change
+# A change already decided (another tab) answers 409 PROPOSAL_NOT_PENDING.
 ```
 
 Accepting queues a calendar work item; a worker writes it to Google Calendar or
