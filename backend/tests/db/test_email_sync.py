@@ -358,7 +358,7 @@ def test_discovery_page_write_records_run_counters(db, synced):
     result = es.upsert_discovered_email_items(
         db, synced, claim["run_id"], [{"provider_message_id": "m1", "provider_folder_ids": ["INBOX"]}]
     )
-    assert result == {"inserted_count": 1, "existing_count": 0, "provider_ids_seen": 1}
+    assert result == {"items_inserted": 1, "items_existing": 0, "provider_ids_seen": 1}
     run = _run(db, claim["run_id"])
     assert run["provider_ids_seen"] == 1 and run["ingestion_items_inserted"] == 1
     assert run["ingestion_items_existing"] == 0
@@ -367,7 +367,7 @@ def test_discovery_page_write_records_run_counters(db, synced):
         db, synced, claim["run_id"],
         [{"provider_message_id": "m1"}, {"provider_message_id": "m2"}, {"provider_message_id": ""}],
     )
-    assert again == {"inserted_count": 2, "existing_count": 1, "provider_ids_seen": 3}
+    assert again == {"items_inserted": 2, "items_existing": 1, "provider_ids_seen": 3}
     run = _run(db, claim["run_id"])
     assert (run["provider_ids_seen"], run["ingestion_items_inserted"], run["ingestion_items_existing"]) == (4, 3, 1)
     assert [i["provider_message_id"] for i in _items(db, synced)] == ["m1", "m2"]

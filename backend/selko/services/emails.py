@@ -146,22 +146,6 @@ def _detect_gmail_invite_method(payload: dict[str, Any]) -> Optional[str]:
     return _walk(payload)
 
 
-def mark_parsed_as_calendar_invite(parsed: dict[str, Any]) -> None:
-    """Set the skip fields so an ingest-detected invite never enters the queue.
-
-    Mutates ``parsed`` in place. Only called when ``is_calendar_invite`` is
-    true — must never be called unconditionally, since ``save_emails`` upserts
-    these keys as-is and an absent key on a re-save (e.g. a folder move)
-    leaves the existing value alone, while an explicit key would clobber it.
-    """
-    parsed["processing_status"] = "skipped"
-    parsed["processing_outcome"] = "calendar_invite"
-    parsed["processing_explanation"] = (
-        "Calendar invitation — already handled by your email client and calendar."
-    )
-    parsed["processed_at"] = datetime.now(timezone.utc).isoformat()
-
-
 def parse_gmail_message(email: dict[str, Any]) -> dict[str, Any]:
     """Parse Gmail API email into database format.
 
@@ -229,8 +213,6 @@ def parse_gmail_message(email: dict[str, Any]) -> dict[str, Any]:
 
     invite_method = _detect_gmail_invite_method(payload)
     result["is_calendar_invite"] = invite_method in INVITE_METHODS
-    if result["is_calendar_invite"]:
-        mark_parsed_as_calendar_invite(result)
 
     return result
 

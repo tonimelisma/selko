@@ -30,10 +30,7 @@ read stored content, what the public privacy policy says, and how API keys reach
 - **SEL-712** If writing an `llm_call_log` row fails, then Selko shall continue the LLM
   operation and record nothing. [verified]
 - **SEL-713** When a user is deleted, Selko shall delete that user's `llm_call_log` rows, and
-  when an email is deleted, clear the rows' email_id.
-  unverified: the foreign keys (`ON DELETE CASCADE`, `ON DELETE SET NULL`) are in the initial
-  migration, but no test deletes a user or email and inspects `llm_call_log`; checked by schema
-  review.
+  when an email is deleted, clear the rows' email_id. [verified]
 
 ## Stored content and tokens
 
@@ -42,9 +39,7 @@ read stored content, what the public privacy policy says, and how API keys reach
 - **SEL-721** If an attachment's stored path or a filename would resolve outside the attachments
   folder, then Selko shall refuse to read, write or serve it. [verified]
 - **SEL-722** When Selko serves attachment content, it shall send `Cache-Control: private,
-  max-age=0, no-store` and `X-Content-Type-Options: nosniff`.
-  unverified: no test asserts these headers; checked by reading
-  `backend/selko/api/routes/client.py`.
+  max-age=0, no-store` and `X-Content-Type-Options: nosniff`. [verified]
 - **SEL-723** When Selko lists an email's attachments to the web app, it shall omit the storage
   path. [verified]
 - **SEL-724** When Selko lists a user's integrations, it shall never include the OAuth access or
@@ -59,13 +54,10 @@ read stored content, what the public privacy policy says, and how API keys reach
 ## OAuth scopes
 
 - **SEL-730** When a user connects Google, Selko shall request only the read-only Gmail scope
-  (`gmail.readonly`) and the Google Calendar scopes (`calendar`, `calendar.events`).
-  unverified: tests compare the requested scopes against the same constants the code uses, not
-  against literal values; checked by reading `backend/selko/services/integrations.py`.
-- **SEL-731** When a user connects Outlook, Selko shall request only `Mail.Read` and `User.Read`,
-  plus `Calendars.ReadWrite` when the calendar is connected.
-  unverified: no test pins the requested scope list; checked by reading
-  `backend/selko/services/outlook.py`.
+  (`gmail.readonly`) and the Google Calendar scopes (`calendar`, `calendar.events`). [verified]
+- **SEL-731** When a user connects Outlook, Selko shall request only `Mail.Read`, `User.Read` and
+  `Calendars.ReadWrite`, and a token refresh shall request `Calendars.ReadWrite` only when the
+  stored grant holds it. [verified]
 
 ## Privacy policy
 
@@ -78,12 +70,12 @@ read stored content, what the public privacy policy says, and how API keys reach
 - **SEL-738** Selko's privacy policy shall carry the Google API Services User Data Policy
   disclosure, including the Limited Use requirements, with a link to that policy. [verified]
 - **SEL-739** Selko's privacy policy shall give a mailto link for deletion requests. [verified]
-- **SEL-740** Where an LLM provider can receive email content (as primary or fallback), Selko's
-  privacy policy shall name that provider.
-  unverified: the policy's provider list is hard-coded and no test ties it to the model
-  registry or the configured providers; the code's default pairing (no LLM_* variables set) is
-  a Gemini primary with a Qwen fallback, so production depends on its deployment config naming
-  Anthropic only; checked by reviewing the production environment at deploy.
+- **SEL-740** Where an LLM provider can receive email content (as primary or fallback) under the
+  code defaults or `.env.example`, Selko's privacy policy shall name that provider's company
+  (`PROVIDER_COMPANY`); every provider in the registry has one. [verified]
+- **SEL-742** If `LLM_PROVIDER` is unset, then Selko shall run production's route:
+  `anthropic` with `claude-haiku-5-5` and no fallback provider, whatever other keys are present.
+  [verified]
 - **SEL-741** Where the fallback provider is configured as `none`, Selko shall build no fallback
   route, even when a fallback model and its API key are present. [verified]
 

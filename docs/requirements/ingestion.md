@@ -120,12 +120,11 @@ extraction worker claims, reprocessing, and the Microsoft Graph transport and fa
 - **SEL-042** When Selko classifies a user folder with the LLM, it shall send only the provider,
   folder name and full path, never message content, and store the returned decision and reason.
   [verified]
-- **SEL-043** When the ingestion worker discovers a new user folder, Selko shall store it with
-  decision `uncertain` and `is_included` true without calling the LLM classifier, and shall store
-  provider-excluded folders (Gmail SPAM/TRASH/DRAFT/SENT/category labels, Outlook junk, deleted
-  items, sent, drafts, outbox and hidden system folders) as excluded and not scannable.
-  unverified: the worker passes no gateway to `upsert_discovered_folders`; no test drives a new
-  user folder or an excluded system folder through it; checked by code reading.
+- **SEL-043** When the ingestion worker discovers a new or renamed user folder, Selko shall classify
+  it with the LLM (SEL-042) and store the decision, or store it `uncertain` and included when the
+  classifier cannot be built; provider-excluded folders (Gmail SPAM/TRASH/DRAFT/SENT/category
+  labels, Outlook junk, deleted items, sent, drafts, outbox and hidden system folders) are stored
+  excluded and not scannable, without a model call. [verified]
 - **SEL-044** Selko shall change `email_folders.is_included` only through
   `set_email_folder_preference`, which sets `user_override`, clears `sync_cursor`, refuses system,
   permanently excluded and other users' folders, and raises without an authenticated user.
@@ -179,7 +178,8 @@ extraction worker claims, reprocessing, and the Microsoft Graph transport and fa
 - **SEL-061** When an email is saved, Selko shall store `date_sent` in UTC, converting an offset
   and treating a naive time as UTC. [verified]
 - **SEL-062** When Selko parses iCalendar payloads, it shall emit one component per event with its
-  method, a SHA-256 `uid_hash`, sequence, status and `THISANDFUTURE` recurrence range, and return
+  method, a `uid_hash` (the SHA-256 of the whitespace-collapsed, case-folded UID, the same hash the
+  calendar mirror uses, SEL-139), sequence, status and `THISANDFUTURE` recurrence range, and return
   no components for a malformed payload without raising. [verified]
 - **SEL-063** When an Outlook message carries meeting metadata, Selko shall build a calendar
   component with method `CANCEL` for a cancellation, `REPLY` for a response and `REQUEST`

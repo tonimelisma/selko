@@ -218,3 +218,20 @@ class TestIncidents:
             ops.update_incident(db, created["incident_key"], {})
         with pytest.raises(errors.CheckViolation):
             ops.update_incident(db, created["incident_key"], {"status": "closed"})
+
+
+# Validates: SEL-713
+def test_deleting_a_user_deletes_their_llm_calls_and_deleting_an_email_unlinks_them(db, factory):
+    from selko.db import accounts as account_rows
+
+    kept_user, gone_user = factory.user(), factory.user()
+    email = factory.email(kept_user)
+    linked = ops.log_llm_call(db, kept_user, _llm_row(email_id=email))
+    ops.log_llm_call(db, gone_user, _llm_row())
+
+    with db.write() as tx:
+        tx.execute("DELETE FROM emails WHERE id = ?", (email,))
+    assert account_rows.delete_account(db, gone_user)
+
+    rows = db.query("SELECT id, user_id, email_id FROM llm_call_log")
+    assert [(r["id"], r["user_id"], r["email_id"]) for r in rows] == [(linked, kept_user, None)]

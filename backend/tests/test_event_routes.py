@@ -1,4 +1,4 @@
-"""`/events/*` (sync, unsync, apply-change, reject-change, undo) over a real SQLite database.
+"""`/events/*` (sync, apply-change, reject-change, undo) over a real SQLite database.
 
 Requests carry real Selko access tokens; ownership, the delivery state and the
 queued calendar work are read back from the database. Only the calendar
@@ -163,13 +163,14 @@ def test_another_users_event_is_not_found(api, db, factory, owner, stranger):
     event = _event(factory, user)
     _item(factory, user, event, "failed")
 
-    for action in ("sync", "unsync", "apply-change", "reject-change", "undo"):
+    actions = ("sync", "apply-change", "reject-change", "undo")
+    routes = {r.path for r in event_routes.router.routes}
+    assert {f"/events/{{event_id}}/{a}" for a in actions} <= routes, "every action is a real route"
+    for action in actions:
         response = api.post(f"/events/{event}/{action}", headers=other_headers)
         assert response.status_code == 404, action
+        assert response.json() != {"detail": "Not Found"}, f"{action}: the route's own 404, not a missing route"
     assert len(_work(db, event)) == 1, "nothing queued for the owner by a stranger"
-
-
-# --- unsync --------------------------------------------------------------------
 
 
 # --- apply / reject change -------------------------------------------------------

@@ -337,7 +337,7 @@ class EmailIngestionRepository:
             "upsert discovered email items", email_sync.upsert_discovered_email_items,
             claim.integration_id, claim.run_id, page, cursor, folder_id,
         )
-        return dict(row) if row else {"inserted_count": 0, "existing_count": 0, "provider_ids_seen": 0}
+        return dict(row) if row else {"items_inserted": 0, "items_existing": 0, "provider_ids_seen": 0}
 
     async def known_provider_message_ids(
         self, integration_id: str, provider_message_ids: Iterable[str]

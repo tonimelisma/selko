@@ -156,6 +156,25 @@ def test_sync_claim_normalizes_uuid_ids():
     assert claim.run_id == str(run_id)
 
 
+# Validates: SEL-099
+def test_run_totals_count_the_items_a_real_page_inserted(db, factory, mock_config):
+    """The totals read the keys the repository returns; mocked pages hid a mismatch."""
+    from selko.workers.email_ingestion import _accumulate_page_totals
+
+    _integration(db, factory)
+    claim = _claim(db, mock_config)
+    repository = EmailIngestionRepository(mock_config, db)
+    totals = {"provider_ids_seen": 0, "items_inserted": 0, "items_existing": 0}
+
+    for ids in (["m1", "m2"], ["m2", "m3"]):
+        page = asyncio.run(repository.upsert_discovered(
+            claim, [{"provider_message_id": i, "change_kind": "upsert"} for i in ids],
+        ))
+        _accumulate_page_totals(totals, page)
+
+    assert totals == {"provider_ids_seen": 4, "items_inserted": 3, "items_existing": 1}
+
+
 # Validates: SEL-056
 def test_ingestion_error_codes_are_stable_and_details_redacted():
     exc = ProviderMessageMissingError("Authorization: Bearer secret-token")
@@ -175,7 +194,7 @@ def test_upsert_discovered_normalizes_uuid_provider_identifiers(db, factory, moc
         [{"provider_message_id": message_id, "provider_folder_ids": [folder_id], "change_kind": "upsert"}],
     ))
 
-    assert result["inserted_count"] == 1
+    assert result["items_inserted"] == 1
     row = db.schema.decode("email_ingestion_items", db.query_one(
         "SELECT provider_message_id, provider_folder_ids FROM email_ingestion_items WHERE integration_id = ?",
         (integration_id,),
@@ -733,6 +752,54 @@ def test_gmail_history_cursor_is_committed_by_the_real_upsert(db, factory, mock_
     assert integration["sync_cursor"] == "next-cursor"
     assert es.known_provider_message_ids(db, claim.integration_id, ["m1", "m2"]) == {"m1"}
     assert es.folders_refreshed_at(db, claim.integration_id) is not None
+
+
+# Validates: SEL-043
+def test_a_new_user_label_is_classified_by_the_runtime_gateway(db, factory, mock_config):
+    """Discovery passes the gateway the runtime builds; a new user label is
+    classified (name and path only) and its decision stored, and an excluded
+    system label is stored excluded without a model call."""
+    import json as _json
+
+    from selko.workers.ingestion_runtime import IngestionRuntime
+
+    claim = _gmail_integration(db, factory, mock_config)
+    gateway = MagicMock()
+    gateway.for_user.return_value.call.return_value = MagicMock(
+        text=_json.dumps({"decision": "exclude", "reason": "Newsletters"})
+    )
+    runtime = IngestionRuntime(db, mock_config, instance_id="worker")
+    labels = [
+        {"id": "Label_7", "name": "Newsletters", "type": "user"},
+        {"id": "SPAM", "name": "SPAM", "type": "system"},
+    ]
+
+    with patch("selko.workers.email_ingestion.get_gmail_credentials", return_value=MagicMock()), \
+         patch("selko.workers.email_ingestion.build_service", return_value=MagicMock()), \
+         patch("selko.workers.email_ingestion.list_labels", return_value=labels), \
+         patch("selko.workers.email_ingestion.fetch_history_message_ids", return_value=([], "c")), \
+         patch("selko.workers.email_ingestion.get_messages_metadata_batch", return_value={}), \
+         patch.object(IngestionRuntime, "_gateway", return_value=gateway):
+        worker = runtime._new_worker("1")  # "worker-1", the claim's owner
+        asyncio.run(worker._discover_gmail(claim))
+
+    folders = {f["provider_folder_id"]: f for f in es.folders_for_integration(db, claim.integration_id)}
+    assert (folders["Label_7"]["classification_decision"], folders["Label_7"]["is_included"]) == ("exclude", False)
+    assert (folders["SPAM"]["classification_decision"], folders["SPAM"]["is_included"]) == ("exclude", False)
+    prompt = gateway.for_user.return_value.call.call_args.kwargs["contents"][0]
+    assert "Newsletters" in prompt
+    assert gateway.for_user.return_value.call.call_count == 1, "the system label is not classified"
+
+
+# Validates: SEL-043
+def test_discovery_goes_on_when_the_folder_classifier_cannot_be_built(db, mock_config):
+    """No provider key: new folders are stored uncertain and included, discovery continues."""
+    def unavailable():
+        raise RuntimeError("API key not configured")
+
+    worker = EmailIngestionWorker(db, mock_config, "worker-1", folder_classifier=unavailable)
+
+    assert worker._folder_gateway() is None
 
 
 # Validates: SEL-024

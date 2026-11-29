@@ -247,9 +247,9 @@ class TestGmailCalendarInviteDetection:
         result = parse_gmail_message(msg)
 
         assert result["is_calendar_invite"] is True
-        assert result["processing_status"] == "skipped"
-        assert result["processing_outcome"] == "calendar_invite"
-        assert "processed_at" in result
+        # Extraction decides (SEL-130): skipped only when already on the calendar.
+        assert "processing_status" not in result and "processing_outcome" not in result
+        assert "processed_at" not in result
 
     def test_method_reply_in_content_type_header_case_insensitive(self):
         msg = _make_message_with_calendar_part(content_type="text/calendar; METHOD=Reply")
@@ -265,7 +265,8 @@ class TestGmailCalendarInviteDetection:
         result = parse_gmail_message(msg)
 
         assert result["is_calendar_invite"] is True
-        assert result["processing_status"] == "skipped"
+        # Extraction decides (SEL-130): skipped only when already on the calendar.
+        assert "processing_status" not in result and "processing_outcome" not in result
 
     # Validates: SEL-073
     def test_method_publish_is_not_an_invite(self):

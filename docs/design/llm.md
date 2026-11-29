@@ -24,9 +24,13 @@ LLM_THINKING=low
 LLM_FALLBACK_PROVIDER=none
 ```
 
-Production runs on Claude alone (Nov 2026). `none` is explicit on purpose: an
-unset fallback is filled from the provisional pairing in `config.py`
-(Anthropic → Gemini). With no fallback, a refusal (`stop_reason: "refusal"`,
+Production runs on Claude alone (Nov 2026). With no `LLM_*` variable set, the
+code runs exactly this route (SEL-742). `none` stays explicit on purpose: once
+`LLM_PROVIDER` is set, an unset fallback is filled from the provisional pairing
+in `config.py` (Anthropic → Gemini). Every provider a configuration can route
+email to must be named on `/privacy`: `PROVIDER_COMPANY` in `llm_provider.py`
+gives each provider's company, and `backend/tests/test_privacy_policy_providers.py`
+fails when the policy does not name it (SEL-740). With no fallback, a refusal (`stop_reason: "refusal"`,
 logged as `[refusal] category=…`) or exhausted transient retries fail the
 attempt, and the email is retried by `fail_email_processing` backoff.
 

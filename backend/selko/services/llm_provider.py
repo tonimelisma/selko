@@ -580,6 +580,23 @@ PROVIDER_API_KEY_MAP = {
     "tinker": "tinker_api_key",
 }
 
+# The company that receives email content through each provider, as the
+# privacy policy names it (frontend/src/routes/privacy/+page.svelte). A test
+# fails when a provider Selko would call is not named there.
+PROVIDER_COMPANY = {
+    "gemini": "Google Gemini",
+    "moonshot": "Moonshot AI",
+    "zai": "Zhipu AI",
+    "qwen": "Alibaba Cloud",
+    "deepseek": "DeepSeek",
+    "minimax": "MiniMax",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "xai": "xAI",
+    "meta": "Meta",
+    "tinker": "Thinking Machines",
+}
+
 # Default model per provider with a curated registry entry
 PROVIDER_DEFAULT_MODEL = {
     "gemini": "gemini-3.5-flash-lite",
