@@ -10,8 +10,6 @@ test_sqlite_schema.py::test_check_constraint_domains_are_pinned.
 from __future__ import annotations
 
 EXPECTED_CHECK_DOMAINS: dict[tuple[str, str], set[str]] = {
-    ("action_history", "action_type"): {"create", "update", "delete"},
-    ("action_history", "entity_type"): {"event", "sender_rule"},
     ("attachments", "ingestion_status"): {
         "pending", "processing", "stored", "unsupported", "retry", "dead_letter",
     },

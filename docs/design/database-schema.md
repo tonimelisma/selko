@@ -379,25 +379,6 @@ Persistent OAuth state tokens for CSRF protection during OAuth flows.
 | `expires_at` | timestamptz | State token expiration (10 minutes) |
 
 
-### `action_history`
-
-Records user actions for undo/redo support.
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | uuid, PK | Action ID |
-| `user_id` | uuid, FK | References `users.id` (CASCADE delete) |
-| `action_type` | text | Action performed (e.g., `approve`, `reject`, `edit`) |
-| `entity_type` | text | Type of entity acted on (e.g., `event`) |
-| `entity_id` | uuid | ID of the entity |
-| `previous_state` | jsonb, nullable | Entity state before the action |
-| `new_state` | jsonb, nullable | Entity state after the action |
-| `external_resource_id` | text, nullable | External resource ID (e.g., Google Calendar event ID) |
-| `created_at` | timestamptz | Auto-set |
-
-
-**Indexes:** `(user_id, created_at DESC)` for recent actions lookup.
-
 ### `llm_call_log`
 
 Audit log of all LLM API calls with prompts, responses, token usage, latency, and cost tracking.

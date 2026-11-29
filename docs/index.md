@@ -62,6 +62,7 @@ One doc per module; each starts with `GOVERNS:` naming the paths it describes.
   - [0015. Health signals must be able to return to green, and measure what the API answers](adr/0015-health-signals-return-to-green.md)
   - [0016. Ownership is the user_id argument of every data-layer function](adr/0016-ownership-by-user-id-in-the-data-layer.md)
   - [0017. Email is the only input](adr/0017-email-is-the-only-input.md)
+  - [0018. Undo covers review decisions only](adr/0018-undo-covers-review-decisions-only.md)
 
 ## Research
 
