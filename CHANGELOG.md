@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: a rollback over an index-only migration can start
+
+- `schema_migrations.additive` records whether a migration only created non-unique indexes; a
+  build that finds unknown migrations, all additive, warns and starts instead of refusing (#27)
+
 ### Change: an idle Selko reads almost nothing, and its logs say what it reads
 
 - The `/health` roll-up, the incident evaluation after every sync and the

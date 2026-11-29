@@ -923,3 +923,64 @@ def test_a_reader_waits_for_a_free_connection_rather_than_opening_another(db):
     for h in held[1:]:
         h.__exit__(None, None, None)
     assert db.reader_count() == connection.READER_POOL_SIZE
+
+
+# Validates: SEL-808
+def test_a_build_starts_on_a_database_that_only_gained_indexes_it_does_not_know(tmp_path):
+    """A rollback over an index-only migration must not be an outage.
+
+    The release of 0005 (2026-11-29) migrated past the server's 180 s window; a
+    previous image refuses any database with a migration it does not know, so a
+    rollback after a migration that finished late left nothing that could
+    start. An index changes no query's meaning, so an older build runs on it.
+    """
+    mdir = tmp_path / "m"
+    mdir.mkdir()
+    _write(mdir, "0001_a.sql", "CREATE TABLE t (x INTEGER) STRICT;")
+    newer = tmp_path / "newer"
+    newer.mkdir()
+    _write(newer, "0001_a.sql", "CREATE TABLE t (x INTEGER) STRICT;")
+    _write(newer, "0002_index.sql", "-- a comment\nCREATE INDEX t_x ON t (x) WHERE x > 0;\n")
+    path = tmp_path / "selko.db"
+    assert migrate(path, newer) == ["0001_a.sql", "0002_index.sql"]
+    assert migrate(path, mdir) == [], "the older build starts and applies nothing"
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT version, additive FROM schema_migrations ORDER BY version").fetchall() == [(1, 0), (2, 1)]
+
+
+# Validates: SEL-627, SEL-808
+@pytest.mark.parametrize("sql", [
+    "ALTER TABLE t ADD COLUMN y INTEGER;",
+    "CREATE UNIQUE INDEX t_x ON t (x);",  # changes which writes succeed
+    "CREATE INDEX t_x ON t (x);\nINSERT INTO t VALUES (1);",
+])
+def test_an_unknown_migration_that_does_more_than_add_an_index_is_still_refused(tmp_path, sql):
+    mdir = tmp_path / "m"
+    mdir.mkdir()
+    _write(mdir, "0001_a.sql", "CREATE TABLE t (x INTEGER) STRICT;")
+    newer = tmp_path / "newer"
+    newer.mkdir()
+    _write(newer, "0001_a.sql", "CREATE TABLE t (x INTEGER) STRICT;")
+    _write(newer, "0002_b.sql", sql)
+    path = tmp_path / "selko.db"
+    migrate(path, newer)
+    with pytest.raises(MigrationError, match="does not know"):
+        migrate(path, mdir)
+
+
+# Validates: SEL-808
+def test_a_ledger_from_before_the_column_learns_which_known_migrations_were_additive(tmp_path):
+    from selko.db.migrate import MIGRATIONS_DIR, available, is_additive
+
+    path = tmp_path / "selko.db"
+    migrate(path)
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE schema_migrations DROP COLUMN additive")  # the ledger as 0005 shipped it
+    conn.commit()
+    conn.close()
+    assert migrate(path) == []
+    conn = sqlite3.connect(path)
+    recorded = dict(conn.execute("SELECT name, additive FROM schema_migrations"))
+    assert recorded == {m.name: int(is_additive(m.sql)) for m in available(MIGRATIONS_DIR)}
+    assert recorded["0005_dead_letter_indexes.sql"] == 1
+    assert recorded["0004_retire_event_repair_audit.sql"] == 0

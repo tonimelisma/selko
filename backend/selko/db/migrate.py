@@ -5,12 +5,15 @@ order, each in its own transaction, and recorded with their SHA-256 in
 ``schema_migrations``. Rules:
 
 - An applied migration whose file has changed since is refused: the database
-  and the code would disagree about the schema, silently.
+  and the code would disagree about the schema, silently. So is an applied
+  migration this build does not have, unless the ledger marks it ``additive``
+  (it only created non-unique indexes, :func:`is_additive`): an older build runs
+  on those unchanged, so a rollback after a release that migrated past the
+  server's window can still start.
 - Before the first pending migration, the database is copied to
   ``<data dir>/backups/pre-<NNNN>.db`` by :func:`backup_copy` (a paced
-  sequential file copy after a full WAL checkpoint) -- a consistent copy to go back to if the new version
-  has to be rolled back (the previous image refuses a database with a
-  migration it does not know, so the copy is what a rollback starts from).
+  sequential file copy after a full WAL checkpoint): a consistent copy to go
+  back to when a migration that is not additive has to be rolled back.
 - A migration that fails rolls back whole; the error propagates and the process
   must not start serving (the previous image keeps running).
 """
@@ -234,17 +237,59 @@ def available(directory: Path = MIGRATIONS_DIR) -> list[Migration]:
     return found
 
 
-def _ensure_ledger(conn: sqlite3.Connection) -> None:
+_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+_PLAIN_INDEX = re.compile(r"^CREATE\s+INDEX\s", re.I)
+
+
+def is_additive(sql: str) -> bool:
+    """True when every statement of ``sql`` creates a non-unique index.
+
+    Such a migration changes no table, no row and no query's meaning, so a
+    build that does not know it can run on a database that applied it. A
+    UNIQUE index is not additive: it changes which writes succeed.
+    """
+    statements, current = [], ""
+    for line in _COMMENT.sub("", sql).splitlines(keepends=True):
+        current += line
+        if sqlite3.complete_statement(current):
+            if current.strip().rstrip(";").strip():
+                statements.append(current.strip())
+            current = ""
+    if current.strip():
+        statements.append(current.strip())
+    return bool(statements) and all(_PLAIN_INDEX.match(s) for s in statements)
+
+
+def _ensure_ledger(conn: sqlite3.Connection, known: list[Migration] | None = None) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations ("
         " version INTEGER PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL,"
-        " applied_at TEXT NOT NULL) STRICT"
+        " applied_at TEXT NOT NULL,"
+        " additive INTEGER NOT NULL DEFAULT 0 CHECK (additive IN (0, 1))) STRICT"
     )
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(schema_migrations)")]
+    if "additive" not in columns:
+        # A ledger from before the column: add it, and record it for the
+        # migrations this build knows (by name and hash, as applied).
+        conn.execute(
+            "ALTER TABLE schema_migrations ADD COLUMN"
+            " additive INTEGER NOT NULL DEFAULT 0 CHECK (additive IN (0, 1))"
+        )
+        for m in known or []:
+            if is_additive(m.sql):
+                conn.execute(
+                    "UPDATE schema_migrations SET additive = 1 WHERE version = ? AND name = ? AND sha256 = ?",
+                    (m.version, m.name, m.sha256),
+                )
 
 
-def applied(conn: sqlite3.Connection) -> dict[int, tuple[str, str]]:
-    _ensure_ledger(conn)
+def applied(conn: sqlite3.Connection, known: list[Migration] | None = None) -> dict[int, tuple[str, str]]:
+    _ensure_ledger(conn, known)
     return {v: (n, h) for v, n, h in conn.execute("SELECT version, name, sha256 FROM schema_migrations")}
+
+
+def _additive_versions(conn: sqlite3.Connection) -> set[int]:
+    return {v for (v,) in conn.execute("SELECT version FROM schema_migrations WHERE additive = 1")}
 
 
 def _register_trigger_functions(conn: sqlite3.Connection) -> None:
@@ -304,14 +349,27 @@ def migrate(
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA foreign_keys = ON")
         _register_trigger_functions(conn)
-        done = applied(conn)
+        done = applied(conn, migrations)
         _undo_withdrawn(conn, done)
-        for version, (name, sha) in done.items():
+        additive = _additive_versions(conn)
+        newer: list[str] = []
+        for version, (name, sha) in sorted(done.items()):
             match = next((m for m in migrations if m.version == version), None)
             if match is None:
-                raise MigrationError(f"database has migration {name} that this build does not know")
+                if version not in additive:
+                    raise MigrationError(f"database has migration {name} that this build does not know")
+                newer.append(name)
+                continue
             if match.sha256 != sha:
                 raise MigrationError(f"applied migration {name} has changed since it was applied")
+        if newer:
+            # A newer build added only indexes (a rollback after its release):
+            # this build runs on them unchanged, and the newer one finds them
+            # applied when it comes back.
+            logger.warning(
+                "migrate: the database has index-only migrations this build does not know: %s; starting",
+                ", ".join(newer),
+            )
         pending = [m for m in migrations if m.version not in done]
         if not pending:
             return []
@@ -330,8 +388,9 @@ def migrate(
                 conn.executescript(
                     "BEGIN IMMEDIATE;\n"
                     + migration.sql
-                    + "\nINSERT INTO schema_migrations (version, name, sha256, applied_at) VALUES "
-                    + f"({migration.version}, '{migration.name}', '{migration.sha256}', '{now_text()}');\n"
+                    + "\nINSERT INTO schema_migrations (version, name, sha256, applied_at, additive) VALUES "
+                    + f"({migration.version}, '{migration.name}', '{migration.sha256}', '{now_text()}',"
+                    + f" {int(is_additive(migration.sql))});\n"
                     + f"PRAGMA user_version = {migration.version};\n"
                 )
                 problems = [

@@ -49,6 +49,13 @@ rule moves into a test, an ADR or `CLAUDE.md`, or a problem is solved, its entry
   the host. A partial index helps only a query that restates its terms. The `db_minute:` and
   `io:` log lines and `backend/tests/db/test_idle_query_plans.py` keep it visible
   ([research](research/2026-11-29-idle-disk-reads.md)).
+- **A migration must survive the rollback of its own release.** The server rolls back a release
+  that misses its 180 s window, and the previous image refused any database with a migration it
+  did not know. Migration 0005 (two indexes) was merged although its start measured 235 s on a
+  production-shaped copy, and production was down about an hour after its release (#27).
+  Index-only migrations are now marked additive in the ledger and an older build starts over them;
+  any migrating start is measured under the disk's limits before merge, and one that does not fit
+  the window does not merge.
 - **A health check must be cheaper than the thing it checks.** Starting a Python interpreter
   every 30 s, with a 5 s timeout, on a busy disk made Docker call a serving process unhealthy for
   hours.
