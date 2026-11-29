@@ -61,5 +61,8 @@ change.
   production); each migration in its own transaction with foreign keys checked before commit. On
   failure the process exits and the previous image comes back; rolling back after a successful
   migration means restoring the copy, losing writes since the deploy.
+  A withdrawn migration whose number was reused is listed in `selko.db.migrate.WITHDRAWN` with an
+  exact undo; a database that applied it is returned to the state before it first (ADR 0019). A
+  table leaves the schema by moving its rows to `retired_rows`.
 - SQL that has never been executed has not been tested: every database test runs on a real
   migrated file, and a migration is done when a test exercised what it adds.

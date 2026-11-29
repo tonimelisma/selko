@@ -65,6 +65,9 @@ Architecture: [docs/architecture.md](docs/architecture.md). The software is prop
   ([ADR 0017](docs/adr/0017-email-is-the-only-input.md))
 - Undo covers review decisions only, owned by proposals and calendar work; there is no action log.
   ([ADR 0018](docs/adr/0018-undo-covers-review-decisions-only.md))
+- A table leaves the schema by moving its rows to `retired_rows`, never by destroying them; a
+  migration number is reused only with an exact `WITHDRAWN` undo.
+  ([ADR 0019](docs/adr/0019-retired-tables-keep-their-rows.md))
 
 Backend and web conventions that follow from these: `.claude/rules/backend.md`,
 `.claude/rules/frontend.md`.
