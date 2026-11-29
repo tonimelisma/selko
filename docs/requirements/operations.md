@@ -82,13 +82,15 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   `backend/selko/db/migrations` in version order and record each version, name and SHA-256 in
   `schema_migrations`, and a second run shall apply nothing. [verified]
 - **SEL-625** Before applying migration NNNN to an existing database, Selko shall write a
-  consistent, owner-only copy to `<data dir>/backups/pre-NNNN.db` with SQLite's backup API, in
-  page order and paced to at most SELKO_BACKUP_MAX_MIB_PER_SECOND (default 16), renamed into
-  place only when complete, and shall keep only the two newest `pre-NNNN.db` copies, leaving other
+  consistent, owner-only copy to `<data dir>/backups/pre-NNNN.db`, read front to back in 8 MiB
+  chunks after a full WAL checkpoint, paced to at most SELKO_BACKUP_MAX_MIB_PER_SECOND (default
+  16) and renamed into place only when complete, shall refuse to copy while another connection
+  keeps the WAL from being folded in, and shall keep only the two newest `pre-NNNN.db` copies, leaving other
   files in that folder alone. [verified]
-- **SEL-626** If a migration fails, including by leaving a foreign key violation, then Selko shall
-  roll that migration back whole, leave the recorded version unchanged and delete no backup.
-  [verified]
+- **SEL-626** If a migration fails, including by leaving a foreign key violation in a table it
+  created or rebuilt or in a table that references one (the only tables it checks; every other
+  write is checked as it runs), then Selko shall roll that migration back whole, leave the
+  recorded version unchanged and delete no backup. [verified]
 - **SEL-627** If an applied migration's file content has changed, or the database records a
   migration this build does not have, then Selko shall refuse to migrate with MigrationError.
   [verified]

@@ -81,9 +81,19 @@ change.
   lease at startup belongs to a dead run. Generations are never reset.
 - Migrations (`backend/selko/db/migrations/NNNN_name.sql`) apply at startup through
   `selko.db.migrate`: `PRAGMA user_version` plus a hash-checked ledger; a `backups/pre-NNNN.db`
-  copy before pending migrations (`backup_copy`: the backup API in page order, 1 MiB steps paced
-  to SELKO_BACKUP_MAX_MIB_PER_SECOND, default 16, owner-only, renamed into place when complete),
-  keeping the two newest (about 300 MB each in production); each migration in its own transaction with foreign keys checked before commit. On
+  copy before pending migrations, keeping the two newest (about 300 MB each in production); each
+  migration in its own transaction with foreign keys on. Before commit, `foreign_key_check` runs
+  on the tables the migration created or rebuilt and those that reference one (`_foreign_key_scope`);
+  every other write was checked as it ran. A whole-database check read every row of every table:
+  minutes at 20 random reads a second, before the process could serve.
+- `backup_copy` takes the copy: a full `wal_checkpoint(TRUNCATE)` folds the WAL into the file, a
+  read transaction held during the copy keeps any later checkpoint out of it, and the file is read
+  in 8 MiB chunks paced to SELKO_BACKUP_MAX_MIB_PER_SECOND (16), each written chunk synced and
+  dropped from the cache; owner-only, renamed into place when complete; refused if another
+  connection holds the WAL. Large sequential reads are what a slow network disk serves well: the
+  backup API's 4 KiB page reads took 124 s for 317 MB at 20 random reads a second, these 6 s, and
+  the source pages they leave cached made the index build of migration 0005 take 1.4 s instead of
+  125 s ([measurements](../research/2026-11-29-idle-disk-reads.md)). On
   failure the process exits and the previous image comes back; rolling back after a successful
   migration means restoring the copy, losing writes since the deploy.
   A withdrawn migration whose number was reused is listed in `selko.db.migrate.WITHDRAWN` with an

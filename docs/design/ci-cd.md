@@ -86,9 +86,9 @@ argument is `GIT_COMMIT_SHA` (plus `BASE_REGISTRY` for the base images).
 
 Migrations live in `backend/selko/db/migrations/` and apply when the process opens the
 database (`selko.db.runtime.open_database`), before it serves: a hash-checked ledger
-(`schema_migrations`), a backup in `<data>/backups/` before each (SQLite's backup API, page
-order, paced to SELKO_BACKUP_MAX_MIB_PER_SECOND, default 16), foreign keys checked before
-commit. Schema and code therefore always ship together, in one image.
+(`schema_migrations`), a backup in `<data>/backups/` before each (a sequential copy after a
+full WAL checkpoint, paced to SELKO_BACKUP_MAX_MIB_PER_SECOND, default 16), foreign keys on and the tables
+a migration created or rebuilt checked before commit. Schema and code therefore always ship together, in one image.
 `python -m selko.admin migrate` applies them without starting the server. A release that
 migrates must still answer `/health` inside the server's 180 s: the `startup_phases` log line
 says where the start spent its time (`migrations_s` includes the copy).

@@ -271,13 +271,14 @@ def test_pending_migration_is_applied_after_a_backup(tmp_path):
 
 
 # Validates: SEL-625
-def test_the_backup_is_a_paced_page_order_copy_with_the_backup_api(tmp_path):
-    """The copy before a migration reads at most the configured rate, never in one burst.
+def test_the_backup_is_a_paced_sequential_copy_that_includes_the_wal(tmp_path):
+    """The copy before a migration reads the file in large chunks under a rate cap.
 
-    VACUUM INTO read a 300 MB database in b-tree order as fast as the disk
-    allowed, and a release that migrated did not answer /health inside the
-    server's 180 s (2026-11-29). The backup API copies pages in file order,
-    and the copy sleeps between steps to stay under the cap.
+    VACUUM INTO, and the backup API after it, read 4 KiB pages one by one: 124 s
+    for 317 MB on a disk serving 20 random reads a second, where 8 MiB reads
+    took 6 s. A release that migrated did not answer /health inside the
+    server's 180 s (2026-11-29). The copy sleeps between chunks to stay under
+    its cap, and a checkpoint first folds the WAL into the file it copies.
     """
     from selko.db.migrate import backup_copy
 
@@ -289,8 +290,7 @@ def test_the_backup_is_a_paced_page_order_copy_with_the_backup_api(tmp_path):
     for _ in range(600):
         conn.execute("INSERT INTO t VALUES (?)", ("x" * 4000,))
     conn.execute("COMMIT")  # left in the WAL: the copy must include it
-    page_size = conn.execute("PRAGMA page_size").fetchone()[0]
-    pages = conn.execute("PRAGMA page_count").fetchone()[0]
+    assert (tmp_path / "selko.db-wal").stat().st_size > 0
 
     now = [0.0]
     slept: list[float] = []
@@ -301,14 +301,15 @@ def test_the_backup_is_a_paced_page_order_copy_with_the_backup_api(tmp_path):
 
     target = tmp_path / "backups" / "pre-0002.db"
     target.parent.mkdir()
-    result = backup_copy(conn, target, max_mib_per_second=1.0, step_pages=64,
+    chunk = 256 * 1024
+    result = backup_copy(conn, path, target, max_mib_per_second=1.0, chunk_bytes=chunk,
                          sleep=sleep, clock=lambda: now[0])
     conn.close()
 
-    total_mib = pages * page_size / 2**20
-    assert len(slept) >= pages // 64 - 1, "one pause per step, not one burst"
-    assert now[0] == pytest.approx(total_mib, rel=0.05), "1 MiB/s: the copy took its size in seconds"
-    assert result["seconds"] == pytest.approx(now[0])
+    size_mib = path.stat().st_size / 2**20
+    assert len(slept) >= path.stat().st_size // chunk - 1, "one pause per chunk, not one burst"
+    assert now[0] == pytest.approx(size_mib, rel=0.05), "1 MiB/s: the copy took its size in seconds"
+    assert result["mib"] == pytest.approx(size_mib)
     copy = sqlite3.connect(target)
     assert copy.execute("SELECT count(*) FROM t").fetchone()[0] == 600
     assert copy.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
@@ -318,7 +319,29 @@ def test_the_backup_is_a_paced_page_order_copy_with_the_backup_api(tmp_path):
 
 
 # Validates: SEL-625
-def test_migrate_copies_with_the_backup_api_not_vacuum(tmp_path, monkeypatch):
+def test_no_copy_is_taken_while_another_connection_holds_the_wal(tmp_path):
+    """A copy of the file alone would miss what a reader keeps in the WAL: refuse instead."""
+    from selko.db.migrate import backup_copy
+
+    path = tmp_path / "selko.db"
+    conn = sqlite3.connect(path, isolation_level=None)
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("CREATE TABLE t (x INTEGER)")
+    reader = sqlite3.connect(path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT count(*) FROM t").fetchone()  # pins the WAL
+    conn.execute("INSERT INTO t VALUES (1)")
+    target = tmp_path / "pre-0002.db"
+    with pytest.raises(MigrationError, match="no consistent copy"):
+        backup_copy(conn, path, target, max_mib_per_second=0)
+    assert not target.exists() and not target.with_name(target.name + ".partial").exists()
+    reader.execute("COMMIT")
+    backup_copy(conn, path, target, max_mib_per_second=0)
+    assert sqlite3.connect(target).execute("SELECT x FROM t").fetchall() == [(1,)]
+
+
+# Validates: SEL-625
+def test_migrate_takes_its_copy_with_backup_copy(tmp_path, monkeypatch):
     import sys
 
     migrate_module = sys.modules["selko.db.migrate"]  # selko.db.migrate the name is the function
@@ -331,11 +354,11 @@ def test_migrate_copies_with_the_backup_api_not_vacuum(tmp_path, monkeypatch):
     migrate(path, mdir)
     copies = []
     real = migrate_module.backup_copy
-    monkeypatch.setattr(migrate_module, "backup_copy", lambda conn, target, **kw: copies.append(target) or real(conn, target, **kw))
+    monkeypatch.setattr(migrate_module, "backup_copy",
+                        lambda conn, db_path, target, **kw: copies.append(target) or real(conn, db_path, target, **kw))
     _write(mdir, "0002_b.sql", "ALTER TABLE t ADD COLUMN y INTEGER;")
     migrate(path, mdir)
     assert copies == [path.parent / "backups" / "pre-0002.db"]
-    assert "VACUUM" not in Path(migrate_module.__file__).read_text().split('"""', 2)[2].split("def backup_copy")[1]
 
 
 # Validates: SEL-625
@@ -411,6 +434,41 @@ def test_foreign_key_violation_is_never_committed(tmp_path):
     with pytest.raises(MigrationError, match="(?i)foreign key"):
         migrate(path, mdir)
     assert "c" not in _tables(sqlite3.connect(path))
+
+
+# Validates: SEL-626
+def test_the_foreign_key_check_reads_only_what_the_migration_changed(tmp_path):
+    """A full ``PRAGMA foreign_key_check`` reads every row of every table.
+
+    On a 300 MB database at 20 random reads a second that is minutes, after
+    every migration, before the process may answer /health. Inserts, updates
+    and drops are checked as they run (foreign keys are on); what a statement
+    cannot check is a table the migration created or rebuilt, and the tables
+    that point at one. Those are checked, and nothing else: a violation that
+    was there before, in a table the migration never touched, does not stop it.
+    """
+    mdir = tmp_path / "m"
+    mdir.mkdir()
+    _write(mdir, "0001_a.sql", "CREATE TABLE p (id INTEGER PRIMARY KEY) STRICT;\n"
+                               "CREATE TABLE old (p INTEGER REFERENCES p(id)) STRICT;")
+    path = tmp_path / "selko.db"
+    migrate(path, mdir)
+    raw = sqlite3.connect(path)
+    raw.execute("INSERT INTO old VALUES (42)")  # foreign keys off here: a violation from before
+    raw.commit()
+    raw.close()
+    _write(mdir, "0002_index.sql", "CREATE INDEX old_p ON old (p);")
+    assert migrate(path, mdir) == ["0002_index.sql"]
+
+    from selko.db.migrate import _foreign_key_scope, _table_definitions
+
+    conn = sqlite3.connect(path)
+    before = _table_definitions(conn)
+    assert _foreign_key_scope(conn, before) == [], "an index-only migration checks no table"
+    conn.execute("CREATE TABLE fresh (p INTEGER REFERENCES p(id)) STRICT")
+    assert _foreign_key_scope(conn, before) == ["fresh"]
+    changed = dict(before, p="CREATE TABLE p (id INTEGER PRIMARY KEY, x INTEGER) STRICT")
+    assert _foreign_key_scope(conn, changed) == ["fresh", "old", "p"], "a rebuilt parent checks its children"
 
 
 # Validates: SEL-627

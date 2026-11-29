@@ -34,6 +34,27 @@ def io(pid: int) -> dict[str, int]:
     return out
 
 
+def _drop(path: Path) -> None:
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+    finally:
+        os.close(fd)
+
+
+def evict(data: Path, trees: list[str]) -> None:
+    for name in ("selko.db", "selko.db-wal"):
+        _drop(data / name)
+    for tree in trees:
+        root = Path(tree)
+        for path in [root] if root.is_file() else root.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                _drop(path)
+
+
 def health(port: int) -> tuple[float, int]:
     start = time.monotonic()
     try:
@@ -51,6 +72,13 @@ def main() -> None:
     p.add_argument("--cgroup")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--settle", type=int, default=60)
+    p.add_argument("--evict-every", type=float, default=0,
+                   help="drop selko.db and its WAL from the page cache every N seconds, as the host's other"
+                        " services do to a small shared cache (posix_fadvise DONTNEED); 0 never")
+    p.add_argument("--evict-tree", action="append", default=[],
+                   help="also drop every file under this path from the page cache at each eviction (repeatable):"
+                        " the interpreter a health check starts, say")
+    p.add_argument("--start-timeout", type=int, default=300, help="seconds to wait for the first healthy /health")
     p.add_argument("--healthcheck", help="a shell command run like the image's HEALTHCHECK, timed every 30 s")
     args = p.parse_args()
     data = Path(args.data_dir).resolve()
@@ -66,7 +94,7 @@ def main() -> None:
     proc = subprocess.Popen([sys.executable, str(HERE / "run_idle.py")], env=env, stdout=log,
                             stderr=subprocess.STDOUT, preexec_fn=into_cgroup)
     first_ok = None
-    while time.monotonic() - t0 < 300:
+    while time.monotonic() - t0 < args.start_timeout:
         took, status = health(args.port)
         if status == 200:
             first_ok = time.monotonic() - t0
@@ -79,8 +107,12 @@ def main() -> None:
     next_health = time.monotonic()
     end = time.monotonic() + args.minutes * 60
     next_io = time.monotonic() + 60
+    next_evict = time.monotonic()
     while time.monotonic() < end:
         now = time.monotonic()
+        if args.evict_every and now >= next_evict:
+            evict(data, args.evict_tree)
+            next_evict += args.evict_every
         if now >= next_health:
             timings.append(health(args.port)[0])
             if args.healthcheck:
@@ -96,11 +128,19 @@ def main() -> None:
             next_io += 60
         time.sleep(0.2)
     proc.terminate()
-    proc.wait(timeout=30)
+    try:
+        proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        print("the server did not stop within 60 s of SIGTERM; killed", file=sys.stderr)
+        proc.kill()
+        proc.wait()
     log.close()
     text = (data / "idle.log").read_text()
     syncs = [(m.group(1), int(m.group(2))) for m in
              re.finditer(r"run_kind=incremental provider=(\w+) duration_ms=(\d+)", text)]
+    if not samples:
+        print(json.dumps({"samples": 0, "note": "no minute was sampled (the server never became healthy?)"}))
+        return
     by: dict[str, list[int]] = {}
     for prov, ms in syncs:
         by.setdefault(prov, []).append(ms)

@@ -128,10 +128,13 @@ async def health_check(config: Config = Depends(get_config)) -> HealthResponse:
     Returns 200 OK if the API is running.
     """
     resolution = resolution_metrics.snapshot()
-    resolution.update(_pending_email_metrics())
+    # The two reads run in a worker thread: a page that waits on a busy disk
+    # must not hold the event loop, which serves every other request.
+    pending, status_ = await asyncio.to_thread(lambda: (_pending_email_metrics(), _work_state_status()))
+    resolution.update(pending)
     startup_timing.first_health_ok()
     return HealthResponse(
-        status=_work_state_status(),
+        status=status_,
         build_sha=config.build_sha,
         started_at=resolution_metrics.started_at.isoformat(),
         requests=request_metrics.snapshot(),
@@ -223,7 +226,7 @@ async def health_ingestion_check(request: Request) -> HealthIngestionResponse:
         # worker is running. Returning a bare "ok" asserted that ingestion was
         # fine on the strength of nobody looking; staging could hold
         # dead-lettered work and this endpoint would still say ok.
-        counts = _work_state_counts()
+        counts = await asyncio.to_thread(_work_state_counts)
         return HealthIngestionResponse(
             status=_status_from_work_state(counts),
             background_processing_enabled=False,
@@ -232,7 +235,7 @@ async def health_ingestion_check(request: Request) -> HealthIngestionResponse:
         )
 
     try:
-        snapshot = ingestion_runtime.health_snapshot()
+        snapshot = await asyncio.to_thread(ingestion_runtime.health_snapshot)
     except Exception:
         logger.exception("Ingestion health snapshot failed")
         return HealthIngestionResponse(

@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: an idle Selko reads almost nothing, and its logs say what it reads
+
+- The `/health` roll-up, the incident evaluation after every sync and the
+  startup lease release read through indexes (migration 0005 adds two partial
+  dead-letter indexes); `/health` reads off the event loop
+- Settings are built once per process (`selko.config.get_config`)
+- `GET /health/live` answers without the database; the image's HEALTHCHECK asks
+  it through bash (no Python start), with a 10 s timeout and a 180 s start period
+- An idle Outlook pass stores its folders' delta links in one write
+- The copy before a migration is a paced sequential read after a WAL checkpoint;
+  a migration checks foreign keys only in the tables it created or rebuilt
+- New log lines: `io:` and `db_minute:` each minute, database counters on every
+  `ingestion_sync_run`, `slow_statement` with its query plan, `startup_phases`
+
 ### Change: production's Key Vault settings come from the server's env file only
 
 - The image no longer carries `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,

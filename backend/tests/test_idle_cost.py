@@ -231,3 +231,30 @@ def test_process_age_is_read_from_proc():
     assert age is not None and 0 <= age < 24 * 3600
     with patch.object(startup_timing, "_AGE_AT_IMPORT", 5.0):
         assert startup_timing.since_process_start() >= 5.0
+
+
+# Validates: SEL-803
+@pytest.mark.parametrize("path", ["/health", "/health/ingestion"])
+def test_health_reads_the_database_off_the_event_loop(monkeypatch, tmp_path, path):
+    """A health read that waits on a busy disk must not stop every other request.
+
+    On a starved disk (2026-11-29 reproduction) /health's reads ran on the
+    event loop, so one slow page froze the whole process for minutes: the
+    memory line came 3.5 minutes late and nothing was served meanwhile.
+    """
+    on_loop: list[str] = []
+    original = stats.Connection.execute
+
+    def watching(self, sql, parameters=()):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(sql.split()[0])
+        except RuntimeError:
+            pass
+        return original(self, sql, parameters)
+
+    monkeypatch.setenv("SELKO_DATA_DIR", str(tmp_path))
+    with TestClient(create_app()) as client:
+        monkeypatch.setattr(stats.Connection, "execute", watching)
+        assert client.get(path).status_code == 200
+    assert on_loop == [], f"{path} ran {len(on_loop)} statements on the event loop"

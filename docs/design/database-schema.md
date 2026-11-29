@@ -615,8 +615,8 @@ Migrations live in `backend/selko/db/migrations/NNNN_name.sql` and are applied
 by `selko.db.migrate` whenever the process opens the database (or by
 `python -m selko.admin migrate`): each runs once, recorded with its hash in
 `schema_migrations` (an edited, already-applied file is refused), after a
-paced backup-API copy in `<SELKO_DATA_DIR>/backups/` (`selko.db.migrate.backup_copy`),
-with foreign keys checked before commit. Every database test applies them all to a fresh file.
+paced sequential copy in `<SELKO_DATA_DIR>/backups/` (`selko.db.migrate.backup_copy`),
+with foreign keys on and the tables it created or rebuilt checked before commit. Every database test applies them all to a fresh file.
 
 The database the one-time importer made from the earlier hosted database is kept as the
 fixture `backend/tests/fixtures/imported_from_postgres.sql`; every migration must still apply

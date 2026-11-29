@@ -7,8 +7,8 @@ order, each in its own transaction, and recorded with their SHA-256 in
 - An applied migration whose file has changed since is refused: the database
   and the code would disagree about the schema, silently.
 - Before the first pending migration, the database is copied to
-  ``<data dir>/backups/pre-<NNNN>.db`` with SQLite's online backup API
-  (:func:`backup_copy`) -- a consistent copy to go back to if the new version
+  ``<data dir>/backups/pre-<NNNN>.db`` by :func:`backup_copy` (a paced
+  sequential file copy after a full WAL checkpoint) -- a consistent copy to go back to if the new version
   has to be rolled back (the previous image refuses a database with a
   migration it does not know, so the copy is what a rollback starts from).
 - A migration that fails rolls back whole; the error propagates and the process
@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import sqlite3
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,82 +38,103 @@ _BACKUP = re.compile(r"^pre-(\d{4})\.db$")
 # latest migration, and one before that.
 BACKUPS_KEPT = 2
 
-# The copy before a migration reads the whole database in page order, BACKUP_STEP_PAGES
-# pages a step, at most BACKUP_MAX_MIB_PER_SECOND (SELKO_BACKUP_MAX_MIB_PER_SECOND):
-# a paced sequential read the disk can serve alongside the host's other services,
-# where VACUUM INTO read it in b-tree order and rebuilt every table and index
-# first, in one burst of random reads. A release that migrated on 2026-11-29 did
-# not answer /health inside the server's 180 s and was rolled back. At the
-# default 16 MiB/s a 300 MB database copies in about 20 s; the copy logs its
-# progress, and its duration is the ``migrations`` startup phase.
-BACKUP_STEP_PAGES = 256
+# The copy before a migration is the database file read front to back in
+# BACKUP_CHUNK_MIB reads, paced to at most SELKO_BACKUP_MAX_MIB_PER_SECOND (default
+# 16), after a full checkpoint has folded the WAL into it. Measured on a disk that
+# serves 20 random reads a second (docs/research/2026-11-29-idle-disk-reads.md):
+# VACUUM INTO and the backup API read 4 KiB pages one by one, and the backup API
+# took 124 s for 317 MB; 8 MiB reads took 6 s. The copy also leaves the database's
+# pages in the file cache, so the migration right after it reads them from memory
+# (an index build over two tables went from 125 s cold to 1.4 s), and drops its
+# own written pages so they do not take that room. A release that migrated on
+# 2026-11-29 did not answer /health inside the server's 180 s and was rolled back.
+BACKUP_CHUNK_MIB = 8
 DEFAULT_BACKUP_MAX_MIB_PER_SECOND = 16.0
 BACKUP_PROGRESS_LOG_SECONDS = 10.0
 
 
 def _backup_rate_setting() -> float:
-    import os
-
     try:
         return max(float(os.environ.get("SELKO_BACKUP_MAX_MIB_PER_SECOND", DEFAULT_BACKUP_MAX_MIB_PER_SECOND)), 0.0)
     except ValueError:
         return DEFAULT_BACKUP_MAX_MIB_PER_SECOND
 
 
+def _drop_cached(fd: int) -> None:
+    """Tell the kernel this file's cached pages will not be read again (Linux)."""
+    if hasattr(os, "posix_fadvise"):
+        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+
+
 def backup_copy(
     conn: sqlite3.Connection,
+    db_path: Path,
     target: Path,
     *,
     max_mib_per_second: float | None = None,
-    step_pages: int = BACKUP_STEP_PAGES,
-    sleep=None,
-    clock=None,
+    chunk_bytes: int = BACKUP_CHUNK_MIB * 2**20,
+    sleep=time.sleep,
+    clock=time.monotonic,
 ) -> dict[str, float]:
-    """Copy the open database to ``target`` with the backup API, paced.
+    """Copy the database at ``db_path`` (open as ``conn``) to ``target``, paced.
 
-    ``max_mib_per_second`` 0 copies unpaced. Writes to a temporary name and
-    renames it into place when complete, so ``target`` is never a partial
-    copy. Returns ``{"mib", "seconds"}``.
+    Consistent because nothing can change the file while it is read: a full
+    checkpoint first moves every committed page into it, and a read
+    transaction held on ``conn`` during the copy stops any later checkpoint
+    from writing into it (a writer only appends to the WAL). If another
+    connection keeps the checkpoint from finishing, or has written since,
+    the copy is refused rather than taken inconsistent.
+
+    ``max_mib_per_second`` 0 copies unpaced. The copy is written under a
+    temporary name, synced, made owner-only and renamed into place, so
+    ``target`` is never partial. Returns ``{"mib", "seconds"}``.
     """
-    import os
-    import time
-
-    sleep = sleep or time.sleep
-    clock = clock or time.monotonic
     rate = _backup_rate_setting() if max_mib_per_second is None else max_mib_per_second
-    page_size = int(conn.execute("PRAGMA page_size").fetchone()[0])
+    busy, wal_frames, _ = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if busy or wal_frames > 0:
+        raise MigrationError("another connection holds the database open; no consistent copy can be taken")
     partial = target.with_name(target.name + ".partial")
     for stale in (partial, target):
         if stale.exists():
             stale.unlink()
-    started = last_log = clock()
-    copied_pages = 0
-
-    def progress(_status: int, remaining: int, total: int) -> None:
-        nonlocal copied_pages, last_log
-        copied_pages = total - remaining
-        now = clock()
-        if rate > 0:
-            due = started + copied_pages * page_size / (rate * 1024 * 1024)
-            if due > now:
-                sleep(due - now)
-                now = clock()
-        if now - last_log >= BACKUP_PROGRESS_LOG_SECONDS and remaining:
-            last_log = now
-            logger.info(
-                "migrate: backup %d of %d MiB (%.0f s)",
-                copied_pages * page_size // 2**20, total * page_size // 2**20, now - started,
-            )
-
-    destination = sqlite3.connect(str(partial))
+    wal = db_path.with_name(db_path.name + "-wal")
+    conn.execute("BEGIN")
     try:
-        conn.backup(destination, pages=max(int(step_pages), 1), progress=progress)
+        conn.execute("SELECT count(*) FROM sqlite_schema").fetchone()  # the read snapshot
+        if wal.exists() and wal.stat().st_size > 0:
+            raise MigrationError("the database was written to during its copy; no consistent copy taken")
+        total = db_path.stat().st_size
+        started = last_log = clock()
+        copied = 0
+        fsync = getattr(os, "fdatasync", os.fsync)
+        with open(db_path, "rb") as source, open(partial, "wb") as out:
+            os.chmod(partial, 0o600)
+            while chunk := source.read(chunk_bytes):
+                out.write(chunk)
+                out.flush()
+                fsync(out.fileno())
+                _drop_cached(out.fileno())
+                copied += len(chunk)
+                now = clock()
+                if rate > 0:
+                    due = started + copied / (rate * 2**20)
+                    if due > now:
+                        sleep(due - now)
+                        now = clock()
+                if now - last_log >= BACKUP_PROGRESS_LOG_SECONDS and copied < total:
+                    last_log = now
+                    logger.info(
+                        "migrate: backup %d of %d MiB (%.0f s)", copied // 2**20, total // 2**20, now - started
+                    )
+    except BaseException:
+        if partial.exists():
+            partial.unlink()
+        raise
     finally:
-        destination.close()
-    os.chmod(partial, 0o600)
+        conn.execute("COMMIT")
     partial.replace(target)
     seconds = clock() - started
-    mib = target.stat().st_size / 2**20
+    mib = copied / 2**20
     logger.info(
         "migrate: copied the database to %s before migrating (%.0f MiB in %.1f s, cap %s MiB/s)",
         target, mib, seconds, f"{rate:g}" if rate > 0 else "none",
@@ -242,6 +265,32 @@ def _register_trigger_functions(conn: sqlite3.Connection) -> None:
     conn.create_function("selko_touch_event", 1, lambda *_: None)
 
 
+def _table_definitions(conn: sqlite3.Connection) -> dict[str, str]:
+    return dict(conn.execute("SELECT name, sql FROM sqlite_schema WHERE type = 'table'"))
+
+
+def _foreign_key_scope(conn: sqlite3.Connection, before: dict[str, str]) -> list[str]:
+    """The tables a migration could have left foreign-key violations in.
+
+    Foreign keys are on while a migration runs, so every insert, update and
+    drop is checked as it executes. What no statement checks is the rows a
+    created or rebuilt table holds against its references, and rows elsewhere
+    that point at a table that was rebuilt or dropped: those tables, and no
+    other. A whole-database ``foreign_key_check`` read every row of every
+    table, minutes on production's disk before the process could serve.
+    """
+    after = _table_definitions(conn)
+    changed = {name for name, sql in after.items() if before.get(name) != sql}
+    gone = set(before) - set(after)
+    if not changed and not gone:
+        return []
+    pointing = {
+        name for name in after
+        if any(row[2] in changed | gone for row in conn.execute(f'PRAGMA foreign_key_list("{name}")'))
+    }
+    return sorted(changed | pointing)
+
+
 def migrate(
     db_path: Path | str,
     directory: Path = MIGRATIONS_DIR,
@@ -270,9 +319,10 @@ def migrate(
             backup_dir = backup_dir or db_path.parent / "backups"
             backup_dir.mkdir(parents=True, exist_ok=True)
             target = backup_dir / f"pre-{pending[0].version:04d}.db"
-            backup_copy(conn, target)
+            backup_copy(conn, db_path, target)
         names: list[str] = []
         for migration in pending:
+            tables_before = _table_definitions(conn)
             try:
                 # executescript commits any open transaction before it starts,
                 # never after: the script opens the transaction and leaves it
@@ -284,7 +334,11 @@ def migrate(
                     + f"({migration.version}, '{migration.name}', '{migration.sha256}', '{now_text()}');\n"
                     + f"PRAGMA user_version = {migration.version};\n"
                 )
-                problems = conn.execute("PRAGMA foreign_key_check").fetchall()
+                problems = [
+                    problem
+                    for table in _foreign_key_scope(conn, tables_before)
+                    for problem in conn.execute(f'PRAGMA foreign_key_check("{table}")').fetchall()
+                ]
                 if problems:
                     raise MigrationError(f"{migration.name} left foreign key violations: {problems[:5]}")
                 conn.execute("COMMIT")
