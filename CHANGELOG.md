@@ -4,10 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-### Change: the release health job waits 30 minutes
+### Change: no release job watches production; CI tests each tree once
 
-- The server follows `:main` about 15 minutes after a release, so the 15-minute window opened
-  deploy-failure issues for healthy releases (#29, #31). The job now polls for 30 minutes
+- The release's `health` job is gone: it polled production's public `/health` from GitHub and
+  opened `deploy-failure` issues for healthy releases the server had not yet picked up (#29, #31).
+  A session checks a deploy through the server's sign-in (ADR 0020). `scripts/check-health.sh`
+  (was `check-production-health.sh`) takes the URL to check; the image lane runs it
+- CI skips its slow jobs on a tree that already passed `CI gate` (`script/ci-tested-tree`); a push
+  to main that changes the image still builds, checks and pushes it. A new push to a PR cancels
+  its running checks
+- The `prod-health` lane and the `observe` gate are gone
 
 ### Change: fewer modules at startup
 

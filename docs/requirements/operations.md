@@ -313,6 +313,10 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   whitespace changes keep cached eval results while logic changes invalidate them. [verified]
 - **SEL-692** If a backend test runs longer than the suite's per-test timeout (120 s), then the
   backend lane shall dump every thread's stack and end the run red. [verified]
+- **SEL-810** If a CI run's tree already passed `CI gate` in an earlier run of the repository,
+  then CI shall skip the backend, frontend and image jobs, except that a push to main that touches
+  the image's inputs shall still build, check and push the image; scheduled and dispatched runs
+  shall run every job. [verified]
 
 ## Idle cost and its instrumentation (SEL-800..)
 
@@ -351,7 +355,3 @@ The 600 range is full; operations continues here.
   whether every statement creates a non-unique index, and if the database records migrations this
   build does not have that are all additive, then Selko shall log a warning and start; a ledger
   without the column gains it, with the migrations the build knows filled in. [verified]
-- **SEL-809** After a release, the health job shall poll production's `/health` for up to 30
-  minutes (the server follows `:main` on a cycle of about 15 minutes, then starts the image), and
-  shall open a `deploy-failure` issue only when production never answered with that commit or a
-  newer one in that time. [verified]

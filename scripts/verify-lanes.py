@@ -280,11 +280,8 @@ def main() -> int:
     parser.add_argument(
         "--gate",
         default="prod",
-        choices=["prod", "observe", "all"],
-        help=(
-            "prod blocks a production deploy; "
-            "observe measures a running deployment and never blocks anything"
-        ),
+        choices=["prod", "all"],
+        help="prod blocks a production deploy",
     )
     parser.add_argument("--only", action="append", default=[], help="run just this lane")
     parser.add_argument(

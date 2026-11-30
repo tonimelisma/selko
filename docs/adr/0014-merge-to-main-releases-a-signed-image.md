@@ -1,6 +1,6 @@
 # 0014. A merge to main releases to production through a signed image
 
-- Status: accepted
+- Status: accepted; its `health` job is superseded by [0020](0020-sessions-check-deploys-through-the-server.md)
 - Date: 2026-11-28
 
 ## Context and problem
@@ -33,9 +33,9 @@ image CI built and checked from main. Requirements: [SEL-687](../requirements/op
 Workflow `CI` (`.github/workflows/ci.yml`) builds the image and runs `scripts/image-lane.sh`; on a
 push to main that touches the image's inputs it pushes `ghcr.io/tonimelisma/selko:<sha>`. Workflow
 `Image` (`.github/workflows/image.yml`) runs when CI succeeds for that push: its `release` job
-cosign-signs the digest (identity `.github/workflows/image.yml@refs/heads/main`) and moves `:main`;
-its `health` job polls `https://api.selkoapp.com/health` until it answers with that commit and runs
-`scripts/check-production-health.sh`, opening a `deploy-failure` issue on failure.
+cosign-signs the digest (identity `.github/workflows/image.yml@refs/heads/main`) and moves `:main`.
+A session checks the deploy through the server's sign-in
+([ADR 0020](0020-sessions-check-deploys-through-the-server.md)).
 
 ## Consequences
 
@@ -45,8 +45,7 @@ yes from the maintainer. Never rename `image.yml` or move its signing job.
 
 ## Confirmation
 
-`backend/tests/test_gate_contract.py` (SEL-687) for the image's inputs; the `health` job on every
-release.
+`backend/tests/test_gate_contract.py` (SEL-687) for the image's inputs and the release trigger.
 
 ## Retirement proof
 

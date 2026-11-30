@@ -159,28 +159,24 @@ execution is recorded in the lane ledger (`.verify/ledger/<run id>.jsonl`, track
 | `backend` | prod | `./scripts/verify.sh backend`: unit + integration suites over SQLite |
 | `frontend` | prod | `./scripts/verify.sh frontend`: web unit tests and `svelte-check` |
 | `image` | prod | `./scripts/image-lane.sh`: the image under the server's limits (read-only root, no capabilities, 400 MB, `/data` the only volume), health and production invariants, sign-up/sign-in/refresh, review + live update, attachment download, the imported database |
-| `prod-health` | observe | `./scripts/check-production-health.sh`: the health invariants against running production; blocks nothing |
 
-`observe` is deliberately not a merge gate: it measures the currently deployed production, so
-blocking on it would deadlock a fix for a degraded production.
+CI runs every lane on the PR (path filters pick which); the session does not. In the session run
+only the tests you wrote or touched (red, then green) and the seconds-long checks
+(`script/process-check`), plus what CI cannot do for you:
 
-| You changed | Must pass before merge |
+| You changed | Also run in the session |
 |---|---|
-| `backend/**` | `./scripts/verify.sh backend` |
-| `backend/selko/db/migrations/**` | the backend lane (every database test applies every migration to a fresh file), plus a run on a production-shaped copy when it touches a populated table |
-| `frontend/src/**` | `./scripts/verify.sh frontend` and `./scripts/capture-all-screenshots.sh web`, reviewed |
-| `Dockerfile`, `.dockerignore`, `scripts/build-image.sh`, `scripts/image-*.sh`, the imported fixture | `./scripts/image-lane.sh` (its inputs include `backend/selko/**` and `frontend/src/**` too) |
-| docs, `*.md`, `.env*`, other scripts, `.claude/` | `script/process-check` |
+| `backend/selko/db/migrations/**` | a run on a production-shaped copy when it touches a populated table (`scripts/idle-io/make_db.py`) |
+| `frontend/src/**` | `./scripts/capture-all-screenshots.sh web`, reviewed |
+| `Dockerfile`, `.dockerignore`, `scripts/build-image.sh`, `scripts/image-*.sh`, the imported fixture | nothing: CI's `image` job runs the image lane; reproduce a failure with `./scripts/image-lane.sh` |
 
-Only what you edited counts: a backend-only change runs no web tests or screenshots. CI runs the
-same lanes; the scoped lanes passing in the session plus a green `CI gate` is the merge decision.
+A green `CI gate` is the merge decision.
 
 ## Commands
 
 ```sh
-script/verify                                   # backend + frontend lanes and script/process-check; run before every push
-./scripts/verify-lanes.py --gate prod           # every prod lane, cached by input content
-./scripts/verify-lanes.py --gate observe        # measure running production
+script/verify                                   # backend + frontend lanes and script/process-check (CI runs them; see Increment lifecycle)
+./scripts/verify-lanes.py --only <lane>         # one lane, cached by input content (reproducing a CI failure)
 ./scripts/verify-report.py                      # what each lane costs and has caught
 ./scripts/verify.sh backend                     # backend suite
 ./scripts/verify.sh frontend                    # web unit tests + svelte-check
@@ -189,7 +185,7 @@ SELKO_KEYVAULT_AUTH=off uv run pytest backend/tests/<file>::<test> -q   # one ba
 npm --prefix frontend run test:unit             # web unit tests
 npm --prefix frontend run check                 # svelte-check
 ./scripts/capture-all-screenshots.sh web        # web screenshots after a UI change
-./scripts/check-production-health.sh [<url>]    # health invariants (default production)
+./scripts/check-health.sh <url>                 # health invariants of a running Selko (the image lane runs it)
 uv run python scripts/idle-io/make_db.py <dir>   # a synthetic production-shaped database (~300 MB)
 uv run python scripts/idle-io/measure.py <dir> [--cgroup NAME]   # idle reads, syncs, /health over it
 uv run uvicorn selko.api.app:app --port 8000    # local server over SELKO_DATA_DIR
@@ -240,7 +236,7 @@ repository settings are refused.
   and is pruned when they are resolved.
 - `docs/design/<module>.md` describes one module and starts with `GOVERNS: <paths>`: change those
   paths, update that doc. Dated research and measurements go to `docs/research/YYYY-MM-DD-title.md`.
-  `docs/deploy-log/` is history from before the release health job; nothing new is written there.
+  `docs/deploy-log/` is history; nothing new is written there.
 - Update the docs and this file in the same PR as the code they describe.
 
 Where to read first:
@@ -266,7 +262,10 @@ Where to read first:
 2. **Ready**: write the Definition of Ready in the PR body: the problem, requirement IDs or
    issue, acceptance criteria, what is out of scope.
 3. **Test first**, then implement with the instrumentation flywheel.
-4. **Verify** with the one verify command; it must be green before pushing.
+4. **Verify in CI, once.** Locally run only the tests you wrote or touched (red, then green) and
+   the seconds-long checks (format, lint). Never run the full suite or `script/verify` locally as
+   a pre-push gate: push, open the PR and let CI run it; do the docs while it runs. Reproduce a CI
+   failure locally with only the failing test.
 5. **Docs** (requirements, architecture, ADRs, lessons, this file) in the same PR.
 6. **Land**: PR, wait for `CI gate`, squash-merge, which releases (see Git, CI and PRs).
 7. **Report**: after the merge, one PR comment with the Definition of Done checklist and the final
@@ -285,9 +284,15 @@ of merged PRs. That information belongs in the PR and its comments.
   the body, and that a PR titled `fix...` changes a test.
 - `CI gate` is the one required check: a job that needs every other job. Wait for it
   (`script/stage pre-merge <PR>`), and fix every failure; never bypass it.
-- Squash-merge as soon as `CI gate` is green, without asking: in a cloud session with
+- Squash-merge as soon as `CI gate` is green, without asking, in every session with
   `gh api -X PUT repos/<owner>/<repo>/pulls/<N>/merge -f merge_method=squash -f sha=<head sha>`
-  (`script/stage post-merge <PR>` does this); locally with `gh pr merge --auto --squash`.
+  (`script/stage post-merge <PR>` does this). Never `gh pr merge`: it uses GraphQL, which cloud
+  sessions can't reach. A PR need not be up to date with main: the push to main tests the merged
+  tree again unless it is exactly the tree the PR tested (`script/ci-tested-tree`), and a
+  release ships only a main commit whose `CI gate` passed. A red main is fixed before new work.
+- CI never tests the same tree twice: slow jobs skip when `script/ci-tested-tree` finds the tree
+  already passed (a description edit, a re-run, an up-to-date merge); the weekly run always runs
+  everything.
 - Merging to main releases; nobody tags or publishes by hand.
 - The cloud sessions' GitHub proxy refuses tag pushes, branch deletion and GraphQL: use the REST
   API (`gh api`), and leave branch deletion to GitHub's delete-on-merge and the branch-cleanup
@@ -297,25 +302,37 @@ of merged PRs. That information belongs in the PR and its comments.
   data cutover, anything that deletes or rewrites production data) need an explicit yes from the
   maintainer.
 - CI, workflow `CI` (`.github/workflows/ci.yml`): runs on PRs (including `edited`), pushes to main,
-  a weekly schedule and dispatch. Jobs: `changes` (path filters; scheduled and dispatched runs run
-  everything), `backend` (pytest over SQLite), `frontend-unit` (unit tests with coverage),
+  a weekly schedule and dispatch; a new push to a PR cancels its running checks. Jobs: `tested`
+  (`script/ci-tested-tree`: a tree that already passed `CI gate` skips the slow jobs), `changes`
+  (path filters; scheduled and dispatched runs run everything), `backend` (pytest over SQLite), `frontend-unit` (unit tests with coverage),
   `frontend-build` (build, `svelte-check`), `image` (builds the image and runs
   `scripts/image-lane.sh`, which also checks the image takes its Key Vault settings from the runtime
   environment only; on a push to main whose diff touches the image's inputs it pushes
-  `ghcr.io/tonimelisma/selko:<sha>` unsigned),
-  `process` (`script/process-check`, `script/pr-check`), and `CI gate` (needs all, the one required
-  check, always reports).
+  `ghcr.io/tonimelisma/selko:<sha>` unsigned, and runs on that push even when the tree was tested,
+  since main's image carries main's commit), `process` (`script/process-check`, `script/pr-check`,
+  `script/ci-tested-tree self-test`), and `CI gate` (needs all, the one required check, always
+  reports, and uploads `ci-passed-<tree>`).
 - Release, workflow `Image` (`.github/workflows/image.yml`): runs on `workflow_run` of CI completing
   successfully for a push to main. Its `release` job cosign-signs (keyless) the pushed `:<sha>`
   digest and moves `:main`; the signing identity is `.github/workflows/image.yml@refs/heads/main`,
   which the server verifies, so never rename the file or move the signing job. The server follows
-  `:main` within minutes. The `health` job then polls `https://api.selkoapp.com/health` for up to
-  30 minutes (the server follows `:main` on a cycle of about 15) until it answers with that commit and runs `scripts/check-production-health.sh`; on
-  failure it opens an issue labelled `deploy-failure`. A `deploy-failure` issue is fixed first, like
-  red CI. Nobody writes deploy-log entries.
+  `:main` on its own timer (about 15 minutes); nothing in GitHub watches production. After a
+  release, check the deploy yourself (see Production). Nobody writes deploy-log entries.
 - After a merge, check main: `gh api "repos/tonimelisma/selko/actions/runs?branch=main&per_page=3"
   --jq '.workflow_runs[] | [.id,.name,.event,.conclusion] | @tsv'`. A CI job may never imply
   coverage it does not have: if it cannot run part of its verification, it says so in its output.
+
+## Production
+
+Production runs on a server documented in the private repository `tonimelisma/pilvi`. To
+investigate production (logs, health, resources, the updater's view of a deploy), attach that
+repository to the session, use the `pilvi` cloud environment, and sign in as its SYSTEM.md →
+Access says (gcloud through IAP as `vps-admin`, with the hourly mint the owner approves). Do that
+yourself before guessing about production or asking a pilvi session; after a release, check there
+that production runs the new build and is healthy. Changes to the server go through pilvi's files
+and apply scripts (you may make them, with the pilvi repo attached). Never copy host facts
+(addresses, hostnames, units, paths, project or account names beyond the repo name) or log
+contents into this public repository, its issues, PRs or commits.
 
 ## Privacy review
 
@@ -332,7 +349,8 @@ An increment is done when every line holds; the final report marks each ✅ or �
 - [ ] Start stage clean: main CI, the last scheduled run and recent review comments were green or
       fixed first.
 - [ ] Tests first; the regression test's red output before the fix is quoted.
-- [ ] The verify command is green, and CI is green on the final commit.
+- [ ] The new and changed tests ran red, then green, locally; `CI gate` is green on the final
+      commit.
 - [ ] Traceability and doc checks (`script/process-check`, `script/pr-check`) are green.
 - [ ] Docs and CLAUDE.md are updated in the same PR.
 - [ ] Instrumentation reviewed on touched paths: what was added, what removed, or why it is

@@ -62,8 +62,7 @@ Mock providers (Gmail, Graph, Google Calendar, LLMs), never the database.
 ### Frontend (Vitest)
 
 ```bash
-# Run tests with JSON output (required for pre-commit hook)
-cd frontend && npm run test:unit -- --reporter=json --outputFile=test-results.json
+cd frontend && npm run test:unit -- <file>   # the tests you touched; CI runs them all
 ```
 
 The frontend unit tests stub `fetch`. A field a page reads must also be
@@ -122,19 +121,6 @@ changes also run the evals (`docs/design/evals.md`).
 > **Never modify a test to skip when something is missing.** A skip outside
 > `skip_budget.toml` fails the gate, and every skip is listed in the manifest.
 
-## Pre-Commit Hook
-
-A git pre-commit hook blocks commits unless tests have been run for changed
-modules. `scripts/cloud-setup.sh` sets `core.hooksPath=.githooks`; on another
-machine run `git config core.hooksPath .githooks`.
-
-| Module | Evidence the hook accepts |
-|--------|---------------------------|
-| backend | a passing `.verify/backend-<sha>.json` from `verify.sh backend` with nothing newer, else the pytest cache with no failures |
-| frontend | `frontend/test-results.json` |
-
-**Never bypass the hook with `--no-verify`.**
-
 ## UI & E2E Testing
 
 For full details, see `docs/design/ui-testing.md`.
@@ -150,5 +136,6 @@ The Playwright MCP server is for **manual debugging only**.
 
 CI (`.github/workflows/ci.yml`) runs the backend suite, the frontend tests and
 build, the image check and the process checks on every PR and push to main; its
-`CI gate` is the required check. The same lanes run in the session first
-(`./scripts/verify-lanes.py --gate prod`). See `docs/design/ci-cd.md`.
+`CI gate` is the required check. The full suite runs there, once per tree; a session runs only
+the tests it wrote or touched, and reproduces a CI failure with only the failing test (or one lane,
+`./scripts/verify-lanes.py --only <lane>`). See `docs/design/ci-cd.md`.

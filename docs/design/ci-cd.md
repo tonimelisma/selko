@@ -1,11 +1,12 @@
-GOVERNS: .github/workflows/** Dockerfile .dockerignore scripts/build-image.sh scripts/image-lane.sh scripts/image-check.sh scripts/check-production-health.sh scripts/assert-health.sh
+GOVERNS: .github/workflows/** Dockerfile .dockerignore scripts/build-image.sh scripts/image-lane.sh scripts/image-check.sh scripts/check-health.sh scripts/assert-health.sh script/ci-tested-tree
 
 # CI, image and release
 
 Selko ships as one image, `ghcr.io/tonimelisma/selko:<sha>`, built and checked by GitHub
 Actions and cosign-signed on `main`. Production runs that image on a server that follows the
-signed `:main` tag; deployment itself lives outside this repository. Production answers at
-`https://api.selkoapp.com`. Decision: [ADR 0014](../adr/0014-merge-to-main-releases-a-signed-image.md).
+signed `:main` tag; the server and how to sign in to it are in CLAUDE.md (Production). Production
+answers at `https://api.selkoapp.com`. Decisions: [ADR 0014](../adr/0014-merge-to-main-releases-a-signed-image.md),
+[ADR 0020](../adr/0020-sessions-check-deploys-through-the-server.md).
 
 | Environment | State | How it runs |
 |-------------|-------|-------------|
@@ -19,17 +20,30 @@ shape that actually runs".
 ## Workflow `CI` (`.github/workflows/ci.yml`)
 
 Runs on pull requests (including `edited`, so a fixed description re-runs the checks), on
-pushes to `main`, on a weekly schedule and on dispatch.
+pushes to `main`, on a weekly schedule and on dispatch. A new push to a PR cancels its running
+checks; runs on `main` and scheduled runs always finish.
+
+CI tests each tree once. `tested` runs `script/ci-tested-tree`, which looks for the artifact
+`ci-passed-<tree>` that `CI gate` uploads after every job passed; when the run's tree (on a PR,
+GitHub's merge commit; on `main`, the pushed commit) already has one, the slow jobs skip. That
+covers a description edit, a re-run and the push to `main` of a PR that was tested against the
+current `main`. Scheduled and dispatched runs never skip. The one exception is the image on a
+push to `main` that touches the image's inputs: main's image carries main's commit, so the PR's
+build is not it, and the `image` job builds, checks and pushes it even on a tested tree.
 
 | Job | What it does |
 |-----|--------------|
+| `tested` | Whether this exact tree already passed `CI gate` (`script/ci-tested-tree`) |
 | `changes` | Path filters decide which jobs have work; a scheduled or dispatched run runs everything |
 | `backend` | The whole backend suite with pytest over SQLite (no database service, no `.env`: the tests read a copy of `.env.example`) |
 | `frontend-unit` | Web unit tests with coverage |
 | `frontend-build` | The production build and `svelte-check` |
 | `image` | Builds the image and runs `scripts/image-lane.sh` on it (which also checks that the image carries no Key Vault settings and resolves them from the runtime environment); on a push to `main` whose diff touches the image's inputs, pushes `ghcr.io/tonimelisma/selko:<sha>` (unsigned) |
-| `process` | `script/process-check` (requirements, `Validates:` tags, doc links) and `script/pr-check` (the PR description) |
-| `CI gate` | Needs every other job and always reports; the one required check |
+| `process` | `script/process-check` (requirements, `Validates:` tags, doc links), `script/pr-check` (the PR description) and `script/ci-tested-tree self-test` |
+| `CI gate` | Needs every other job and always reports; the one required check; uploads `ci-passed-<tree>` |
+
+`backend`, `frontend-unit`, `frontend-build` and `image` skip on a tested tree (the image job
+except as above).
 
 The image job takes the official base images from `mirror.gcr.io` (build argument
 `BASE_REGISTRY`): `public.ecr.aws`, the Dockerfile's default and the registry cloud sessions'
@@ -45,12 +59,8 @@ release
     cosign sign --yes <digest of :<sha>>   (keyless, GitHub OIDC)
     move :main to that signed digest
         |
-    the server follows :main within minutes and accepts only signed digests
-        |
-health
-    poll https://api.selkoapp.com/health for up to 30 minutes until it answers
-    with this commit, then run scripts/check-production-health.sh
-    on failure: open an issue labelled deploy-failure
+    the server follows :main on its own timer (about 15 minutes) and accepts
+    only signed digests
 ```
 
 The signing identity is `.github/workflows/image.yml@refs/heads/main`, and the server
@@ -68,8 +78,10 @@ The image that is checked is the image that is pushed: one build, checked, then 
 digest; nothing is pushed unless every check passed. A merge that changes nothing the image
 is built from pushes no image and releases nothing.
 
-A `deploy-failure` issue is fixed first, like red CI. Nobody writes deploy-log entries any
-more; `docs/deploy-log/` is the history from before the health job existed.
+Nothing in GitHub watches production: after a release, a session signs in to the server
+(CLAUDE.md, Production) and checks that production runs the new build and is healthy
+([ADR 0020](../adr/0020-sessions-check-deploys-through-the-server.md)). Nobody writes deploy-log
+entries; `docs/deploy-log/` is history.
 
 ## Image settings
 
@@ -101,8 +113,8 @@ The image's `HEALTHCHECK` asks `GET /health/live` every 30 s through bash's `/de
 timeout, 180 s start period). The endpoint reads no database page and the check starts no
 Python: the previous check started an interpreter (urllib alone imports dozens of modules) that
 took 10-25 s on a disk busy with the host's other services, past its 5 s timeout, so Docker
-called a serving Selko unhealthy for hours. `/health` stays the full roll-up the release health
-job and `scripts/check-production-health.sh` read. `scripts/image-check.sh` runs the image's
+called a serving Selko unhealthy for hours. `/health` stays the full roll-up that
+`scripts/check-health.sh` reads. `scripts/image-check.sh` runs the image's
 own check command in the container and waits for Docker to report the container healthy.
 
 ## Checking CI
@@ -114,11 +126,10 @@ gh api repos/tonimelisma/selko/actions/runs/<id>/jobs --jq '.jobs[] | [.id,.name
 gh api repos/tonimelisma/selko/actions/jobs/<job id>/logs | tail -80
 ```
 
-## Production health
+## Health invariants
 
 ```bash
-./scripts/check-production-health.sh          # https://api.selkoapp.com
-./scripts/check-production-health.sh <url>    # any deployment, e.g. a local container
+./scripts/check-health.sh <url>    # a running Selko, e.g. the image lane's container
 ```
 
 The invariants are in `scripts/assert-health.sh`:
@@ -130,5 +141,5 @@ The invariants are in `scripts/assert-health.sh`:
 | `root` | publishes a 40-character build SHA (which build answered), and `requests.server_errors_per_hour` is zero: a deployment answering 5xx is not healthy, whatever its queues look like |
 | `egress` | worker transport is `sqlite` |
 
-The image lane runs the same script against the container it starts, so the image is held to
+The image lane runs this script against the container it starts, so the image is held to
 production's rules before it ships.
