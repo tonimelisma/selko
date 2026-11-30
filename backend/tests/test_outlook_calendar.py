@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from selko.services import calendar_providers as providers
 from selko.services.calendar_providers import (
@@ -584,7 +585,7 @@ def test_a_post_is_not_retried_after_an_ambiguous_server_error():
     response = MagicMock(status_code=503, headers={}, content=b"{}")
     response.json.return_value = {"error": {"code": "ServiceUnavailable"}}
     with (
-        patch.object(msgraph.requests, "request", return_value=response) as send,
+        patch.object(requests, "request", return_value=response) as send,
         pytest.raises(GraphRequestError),
     ):
         msgraph.request_json("t", "https://graph/me/events", method="POST", json_body={}, operation="POST x", sleep=lambda _s: None)
@@ -595,7 +596,7 @@ def test_a_delete_answering_204_is_a_success():
     from selko.services import msgraph
 
     response = MagicMock(status_code=204, headers={}, content=b"")
-    with patch.object(msgraph.requests, "request", return_value=response):
+    with patch.object(requests, "request", return_value=response):
         assert msgraph.request_json("t", "https://graph/me/events/x", method="DELETE", operation="DELETE x") == {}
 
 

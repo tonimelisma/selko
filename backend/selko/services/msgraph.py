@@ -6,13 +6,15 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
-import requests
 from selko.config import Config
 from selko.db import ops
 from selko.db.connection import Database
 from selko.services.egress import GRAPH, record_egress
+
+if TYPE_CHECKING:
+    import requests
 
 _TOKEN_QUERY_RE = re.compile(r"([?&](?:token|%24skiptoken|deltatoken)=[^&]+)", re.I)
 
@@ -136,6 +138,10 @@ def request_json(
     429, which Graph sends before doing any work. The caller reconciles an
     ambiguous create instead (calendars.py looks the event up by Selko id).
     """
+    # requests (with urllib3, ~50 modules) loads on the first Graph call, not
+    # at startup (#25).
+    import requests
+
     request_params = params
     method = method.upper()
     retry_unknown_outcome = method != "POST"

@@ -249,7 +249,7 @@ def test_outlook_unsupported_video_attachment_is_terminal_without_provider_call(
 def test_graph_transport_sends_correlation_and_immutable_request_headers():
     response = MagicMock(status_code=200, headers={"request-id": "server-request"})
     response.json.return_value = {"value": []}
-    with patch("selko.services.msgraph.requests.get", return_value=response) as get:
+    with patch("requests.get", return_value=response) as get:
         result = request_json(
             "token",
             "https://graph.microsoft.com/v1.0/me/messages",
@@ -272,7 +272,7 @@ def test_graph_429_honors_retry_after_before_success():
     success = MagicMock(status_code=200, headers={})
     success.json.return_value = {"value": [{"id": "immutable-id"}]}
     sleeps = []
-    with patch("selko.services.msgraph.requests.get", side_effect=[throttled, success]):
+    with patch("requests.get", side_effect=[throttled, success]):
         result = request_json(
             "token",
             "https://graph.microsoft.com/v1.0/me/messages",

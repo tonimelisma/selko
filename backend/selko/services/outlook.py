@@ -13,7 +13,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-import msal
+from typing import TYPE_CHECKING
+
 from selko.config import Config
 from selko.db.connection import Database
 from selko.services.integrations import (
@@ -24,6 +25,9 @@ from selko.services.integrations import (
 from selko.services.msgraph import GraphCallContext, GraphRequestError, request_json
 from selko.services.email_body import html_to_text
 from selko.services.event_identity import ical_uid_hash
+
+if TYPE_CHECKING:
+    import msal
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +107,13 @@ def _require_config(config: Config) -> None:
 
 
 def _msal_app(config: Config) -> msal.ConfidentialClientApplication:
-    """Create the confidential MSAL client used for code and refresh flows."""
+    """Create the confidential MSAL client used for code and refresh flows.
+
+    msal (with requests and urllib3, ~70 modules) loads here, on the first
+    sign-in or token refresh, not at startup (#25).
+    """
+    import msal
+
     _require_config(config)
     return msal.ConfidentialClientApplication(
         client_id=config.microsoft_client_id,

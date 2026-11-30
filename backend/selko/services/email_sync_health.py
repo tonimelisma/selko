@@ -9,7 +9,6 @@ import time
 from datetime import datetime, timezone
 from typing import Protocol
 
-import requests
 
 from selko.config import Config
 from selko.db import email_sync, ops
@@ -73,6 +72,8 @@ class ResendOperationalNotifier:
             "subject": f"Selko email sync {incident.severity}: {incident.provider} {state}",
             "text": body,
         }
+        import requests  # on the first notification, not at startup (#25)
+
         response = await asyncio.to_thread(
             requests.post,
             "https://api.resend.com/emails",
