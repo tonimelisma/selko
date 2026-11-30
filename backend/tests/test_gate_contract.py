@@ -459,3 +459,25 @@ def test_ci_pulls_the_base_images_from_a_mirror_without_anonymous_data_limits():
     froms = re.findall(r"^FROM (\S+)", dockerfile, re.M)
     assert froms and all(f.startswith("${BASE_REGISTRY}/") for f in froms), froms
     assert "ARG BASE_REGISTRY=public.ecr.aws/docker/library" in dockerfile
+
+
+# Validates: SEL-809
+def test_the_health_check_waits_longer_than_the_server_takes_to_follow_main():
+    """The server follows :main on a cycle of about 15 minutes, and then starts.
+
+    On 2026-11-30 the release finished at 00:21:50 and production's new process
+    started at 00:36:37; the health job stopped polling at 00:36:53 and opened
+    a deploy-failure issue for a healthy release (#31, and #29 before it). The
+    window covers two follow cycles plus a cold start; the job outlasts it.
+    """
+    import re
+
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text())
+    health = workflow["jobs"]["health"]
+    wait = next(s for s in health["steps"] if s.get("name", "").startswith("Wait for production"))["run"]
+    window = int(re.search(r"deadline=\$\(\( \$\(date \+%s\) \+ (\d+) \)\)", wait).group(1))
+    assert window >= 30 * 60, f"a {window} s window misses a release the server follows after ~15 minutes"
+    assert health["timeout-minutes"] * 60 >= window + 10 * 60, "the job must outlast its own window"
+    assert f"after {window // 60} minutes" in wait

@@ -10,7 +10,7 @@
 #          server accepts only digests signed by THIS file on main, so the path
 #          .github/workflows/image.yml, this job and the main branch are the
 #          signing identity: never rename the file or move the signing out of it.
-# health   polls the public /health for up to 15 minutes until it answers with
+# health   polls the public /health for up to 30 minutes until it answers with
 #          this commit, then checks production's invariants
 #          (scripts/check-production-health.sh). On failure it opens an issue
 #          labelled `deploy-failure`, which is fixed first, like red CI.
@@ -97,7 +97,7 @@ jobs:
     needs: release
     if: needs.release.outputs.released == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
       issues: write # open a deploy-failure issue
@@ -115,7 +115,9 @@ jobs:
       # production answering with a descendant of this commit is success too.
       - name: Wait for production to answer with this commit
         run: |
-          deadline=$(( $(date +%s) + 900 ))
+          # The server follows :main on a cycle of about 15 minutes and then
+          # starts the image: 30 minutes covers two cycles and a cold start.
+          deadline=$(( $(date +%s) + 1800 ))
           while :; do
             body="$(curl -fsS --max-time 15 "$URL/health" 2>/dev/null || true)"
             running="$(printf '%s' "$body" | jq -r '.build_sha // empty' 2>/dev/null || true)"
@@ -128,7 +130,7 @@ jobs:
               break
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::after 15 minutes $URL/health answers with '${running:-nothing}', not $SHA"
+              echo "::error::after 30 minutes $URL/health answers with '${running:-nothing}', not $SHA"
               exit 1
             fi
             sleep 30
@@ -147,4 +149,4 @@ jobs:
             --description "A release that production did not pick up healthily" 2>/dev/null || true
           gh issue create -R "$GITHUB_REPOSITORY" --label deploy-failure \
             --title "Deploy failure: ${SHA:0:8} is not healthy in production" \
-            --body "The release of ${SHA} was signed and :main moved, but within 15 minutes production at ${URL} did not answer /health with this commit, or its health invariants failed. Run: ${RUN_URL}. Diagnose with ./scripts/check-production-health.sh and fix forward before new work."
+            --body "The release of ${SHA} was signed and :main moved, but within 30 minutes production at ${URL} did not answer /health with this commit, or its health invariants failed. Run: ${RUN_URL}. Diagnose with ./scripts/check-production-health.sh and fix forward before new work."

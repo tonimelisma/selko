@@ -310,7 +310,7 @@ of merged PRs. That information belongs in the PR and its comments.
   digest and moves `:main`; the signing identity is `.github/workflows/image.yml@refs/heads/main`,
   which the server verifies, so never rename the file or move the signing job. The server follows
   `:main` within minutes. The `health` job then polls `https://api.selkoapp.com/health` for up to
-  15 minutes until it answers with that commit and runs `scripts/check-production-health.sh`; on
+  30 minutes (the server follows `:main` on a cycle of about 15) until it answers with that commit and runs `scripts/check-production-health.sh`; on
   failure it opens an issue labelled `deploy-failure`. A `deploy-failure` issue is fixed first, like
   red CI. Nobody writes deploy-log entries.
 - After a merge, check main: `gh api "repos/tonimelisma/selko/actions/runs?branch=main&per_page=3"
