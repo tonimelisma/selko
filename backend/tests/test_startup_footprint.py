@@ -15,6 +15,7 @@ refresh and the first ICS attachment, after the server answers /health.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 
@@ -50,7 +51,12 @@ def test_starting_the_app_loads_none_of_the_heavy_clients(modules):
     )
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, check=True,
-        env={"SELKO_JWT_SECRET": "k" * 64, "LLM_FALLBACK_PROVIDER": "none", "PATH": "/usr/bin:/bin"},
+        # Key Vault off, as for the whole suite: with a credential (the
+        # Azure CLI on PATH, as on CI's runners; gce in production) the
+        # Azure SDK loads at startup by design, msal and requests with it.
+        # This guard measures what Selko's own modules import.
+        env={"SELKO_JWT_SECRET": "k" * 64, "LLM_FALLBACK_PROVIDER": "none",
+             "SELKO_KEYVAULT_AUTH": "off", "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
     )
     loaded = json.loads(result.stdout.strip().splitlines()[-1])
     assert loaded == [], f"imported at startup: {loaded}"
