@@ -4,6 +4,12 @@ The heavy client libraries load on first use instead: the Google stack
 (~20 MiB), PyMuPDF (~27 MiB) and the LLM SDKs (anthropic ~18, openai ~22,
 google-genai ~40 MiB). An Outlook-only deployment that has not yet seen a PDF
 never pays for most of them. Measured in the image on 2026-11-26.
+
+Startup time is the other cost: every module is a few random reads, and on a
+cold disk serving 20 random reads a second the 932 modules of 2026-11-29 took
+93-96 s of a 105 s start (#25). msal (with requests and urllib3, ~70 modules)
+and icalendar (with dateutil, ~90) load on the first Outlook sign-in or token
+refresh and the first ICS attachment, after the server answers /health.
 """
 
 from __future__ import annotations
@@ -11,6 +17,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+
+import pytest
 
 DEFERRED = (
     "google.oauth2.credentials",
@@ -22,13 +30,22 @@ DEFERRED = (
     "anthropic",
     "openai",
     "google.genai",
+    "msal",
+    "requests",
+    "icalendar",
+    "dateutil",
 )
 
 
 # Validates: SEL-631
-def test_starting_the_app_loads_none_of_the_heavy_clients():
+@pytest.mark.parametrize("modules", [
+    "selko.api.app",
+    # What the lifespan imports in production (background processing on).
+    "selko.api.app, selko.workers.ingestion_runtime",
+])
+def test_starting_the_app_loads_none_of_the_heavy_clients(modules):
     script = (
-        "import json, sys, selko.api.app\n"
+        f"import json, sys, {modules}\n"
         f"print(json.dumps([m for m in {DEFERRED!r} if m in sys.modules]))\n"
     )
     result = subprocess.run(

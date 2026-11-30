@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: fewer modules at startup
+
+- msal, requests, icalendar and dateutil load on first use. The app and the ingestion runtime
+  import 693 modules at startup instead of 940. A cold start on a 20-reads-a-second disk answers
+  `/health` after 92 s instead of 107 s (#25)
+
 ### Change: a rollback over an index-only migration can start
 
 - `schema_migrations.additive` records whether a migration only created non-unique indexes; a

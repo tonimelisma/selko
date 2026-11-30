@@ -4,16 +4,27 @@ Parses RFC 5545 .ics attachments into CalendarEvent objects, skipping LLM
 extraction entirely for emails with structured calendar data.
 """
 
+from __future__ import annotations
+
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
-
-import icalendar
+from typing import TYPE_CHECKING, Any, Optional
 
 from selko.api.schemas.calendar import CalendarEvent, CalendarEventExtraction
 from selko.services.event_identity import ical_uid_hash
 
+if TYPE_CHECKING:
+    import icalendar
+
 logger = logging.getLogger(__name__)
+
+
+def _from_ical(data: bytes):
+    """Parse a calendar. icalendar (with dateutil, ~90 modules) loads here, on
+    the first ICS attachment, not at startup (#25)."""
+    import icalendar
+
+    return icalendar.Calendar.from_ical(data)
 
 INVITE_METHODS = {"REQUEST", "REPLY", "CANCEL", "COUNTER", "DECLINECOUNTER"}
 
@@ -28,7 +39,7 @@ def parse_calendar_components(payloads: list[bytes]) -> list[dict[str, Any]]:
     components: list[dict[str, Any]] = []
     for payload in payloads:
         try:
-            calendar = icalendar.Calendar.from_ical(payload)
+            calendar = _from_ical(payload)
         except Exception as exc:
             logger.warning("Malformed calendar component ignored (%s)", type(exc).__name__)
             continue
@@ -102,7 +113,7 @@ def detect_invite_method(attachments: list[dict[str, Any]]) -> Optional[str]:
     first_method: Optional[str] = None
     for att in _filter_ics_attachments(attachments):
         try:
-            cal = icalendar.Calendar.from_ical(att["data"])
+            cal = _from_ical(att["data"])
         except Exception:
             continue
         method = cal.get("METHOD")
@@ -196,7 +207,7 @@ def _parse_single_ics(data: bytes) -> list[CalendarEvent]:
     if isinstance(data, str):
         data = data.encode("utf-8")
 
-    cal = icalendar.Calendar.from_ical(data)
+    cal = _from_ical(data)
     events = []
 
     for component in cal.walk():

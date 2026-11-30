@@ -134,7 +134,7 @@ class TestOutlookLabels:
 
 class TestFetchMessageChanges:
     # Validates: SEL-027
-    @patch("selko.services.msgraph.requests.get")
+    @patch("requests.get")
     def test_follows_next_link_and_returns_delta_link(self, mock_get):
         mock_get.side_effect = [
             _response({
@@ -157,7 +157,7 @@ class TestFetchMessageChanges:
         assert mock_get.call_args_list[0].kwargs["headers"]["Prefer"] == "odata.maxpagesize=50"
 
     # Validates: SEL-028
-    @patch("selko.services.msgraph.requests.get")
+    @patch("requests.get")
     def test_410_returns_resync_sentinel(self, mock_get):
         mock_get.return_value = _response({}, status_code=410)
 

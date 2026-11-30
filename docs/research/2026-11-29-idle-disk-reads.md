@@ -125,8 +125,17 @@ these runs leave out; the new sync line separates the two. The synthetic databas
 are plausible, not production's. Eviction every 15 s is harsher than production on average, and
 kinder than a neighbour that holds the disk for minutes.
 
-Most of a cold start is the interpreter importing 932 modules (`startup_phases imports_s=96.5` of
-104.7 s). Fewer imports at startup is #25.
+Most of a cold start is the interpreter importing its modules (`startup_phases imports_s=96.5`
+of 104.7 s). #25 moved msal, requests, icalendar and dateutil to first use. The app and the
+ingestion runtime now import 693 modules at startup instead of 940.
+
+On a cold start (175 MB limit, 20 reads/s, no migration, two runs each), the first healthy
+`/health` went from 106.6 s to 91.8 s, and imports from 94.8 s to 81.6 s.
+
+In production, Key Vault's Azure SDK (`azure.identity`, `azure.keyvault.secrets`) still adds 314
+modules, msal and requests among them: 1007 modules instead of 1097. Reading the two vaults over
+REST would remove that, but it changes how production gets its secrets, and nothing outside
+production can test it.
 
 ## In production
 

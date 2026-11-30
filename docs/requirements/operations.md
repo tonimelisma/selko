@@ -114,9 +114,9 @@ metrics, error bodies, configuration, operator commands, repository guards and v
   `lease_expired_at_limit` when attempts are exhausted), calendar work items and recoveries return
   to pending, ingestion items and attachments go to retry, sync-state leases are cleared keeping
   their generation, and running sync runs become abandoned. [verified]
-- **SEL-631** When the app module is imported at startup, Selko shall not load the heavy client
-  libraries (the Google API stack, PyMuPDF, anthropic, openai, google-genai); each loads on first
-  use. [verified]
+- **SEL-631** When the app module and the ingestion runtime are imported at startup, Selko shall
+  not load the heavy client libraries (the Google API stack, PyMuPDF, anthropic, openai,
+  google-genai, msal, requests, icalendar, dateutil); each loads on first use. [verified]
 
 ## Work signals and live updates
 
