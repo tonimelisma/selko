@@ -7,17 +7,10 @@
 #   ./scripts/assert-health.sh ingestion  < ingestion.json
 #   ./scripts/assert-health.sh egress     < egress.json
 #
-# These invariants were staging-only for their whole life, called by
-# verify-staging.sh and CI and by nothing else. Nothing ever pointed them at
-# production -- so a count this very file calls never acceptable sat true in
-# production unnoticed until it was checked by hand. The file is
-# environment-agnostic now; check-production-health.sh runs it against
-# production.
-#
-# That first production run also showed the assertion was wrong: the count it
-# read conflated terminal failures (permanent, expected) with stuck pending rows
-# (actionable). 20260901000001 split them, and only the actionable half is
-# asserted here.
+# scripts/check-health.sh feeds it a running Selko's health payloads. Only the
+# actionable half of the failure counts is asserted: terminal failures are
+# permanent history, stuck pending rows are not (migration 20260901000001 split
+# them).
 #
 # The endpoint responses are safe, content-free health payloads. Do not pass
 # deployment hooks, connection strings, or other secret-bearing values here.

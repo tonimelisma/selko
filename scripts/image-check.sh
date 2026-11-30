@@ -112,7 +112,7 @@ pass "/health ok on a fresh database (migrated at startup), build $(json 'd["bui
 
 # The standard health invariants production is held to (CLAUDE.md), against
 # this container: work state, ingestion tasks and listener, the SQLite transport.
-./scripts/check-production-health.sh "$BASE" >"$WORK/invariants" 2>&1 || { cat "$WORK/invariants" >&2; fail "health invariants"; }
+./scripts/check-health.sh "$BASE" >"$WORK/invariants" 2>&1 || { cat "$WORK/invariants" >&2; fail "health invariants"; }
 pass "health invariants (work state, ingestion, transport)"
 
 curl -fsS "$BASE/" | grep -qi "<html" || fail "the web app shell is not served at /"

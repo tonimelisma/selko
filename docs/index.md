@@ -64,6 +64,7 @@ One doc per module; each starts with `GOVERNS:` naming the paths it describes.
   - [0017. Email is the only input](adr/0017-email-is-the-only-input.md)
   - [0018. Undo covers review decisions only](adr/0018-undo-covers-review-decisions-only.md)
   - [0019. Retired tables keep their rows in `retired_rows`](adr/0019-retired-tables-keep-their-rows.md)
+  - [0020. A session checks a deploy through the server's sign-in; no release job watches production](adr/0020-sessions-check-deploys-through-the-server.md)
 
 ## Research
 
@@ -74,6 +75,6 @@ One doc per module; each starts with `GOVERNS:` naming the paths it describes.
 
 ## History
 
-- [deploy-log/](deploy-log/): observations of past deploys, kept as history; no new entries are written (the release `health` job replaced them).
+- [deploy-log/](deploy-log/): observations of past deploys, kept as history; no new entries are written (a session checks a deploy on the server, [ADR 0020](adr/0020-sessions-check-deploys-through-the-server.md)).
 - [screenshots/](screenshots/): current web screenshots.
 - LLM eval reports: written locally to `backend/tests/eval/reports/` (gitignored).

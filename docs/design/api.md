@@ -124,5 +124,5 @@ curl -sN -H "Authorization: Bearer $TOKEN" "$API/live"
 curl -s "$API/health/live" | jq       # liveness: reads nothing (the image's HEALTHCHECK)
 curl -s "$API/health" | jq            # status, build_sha, request outcomes
 curl -s "$API/health/ingestion" | jq  # tasks, listener, queues
-./scripts/check-production-health.sh "$API"
+./scripts/check-health.sh "$API"
 ```

@@ -414,22 +414,6 @@ def test_the_release_runs_only_after_ci_passed_for_a_push_to_main():
     assert "cosign sign" in script
 
 
-def test_the_health_check_accepts_a_newer_release_that_contains_this_one():
-    """Two merges in quick succession: production may skip straight to the second.
-
-    The first release's health job then sees the second commit. That is a
-    healthy deploy, not a failure, so it must not open a deploy-failure issue.
-    """
-    import yaml
-
-    workflow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text())
-    steps = workflow["jobs"]["health"]["steps"]
-    checkout = next(s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
-    assert checkout["with"]["fetch-depth"] == 0
-    wait = next(s for s in steps if s.get("name", "").startswith("Wait for production"))["run"]
-    assert 'merge-base --is-ancestor "$SHA" "$running"' in wait
-
-
 def test_the_image_build_retries_only_a_rate_limited_base_image_pull():
     """public.ecr.aws answered anonymous pulls with 429 for whole runs.
 
@@ -461,23 +445,93 @@ def test_ci_pulls_the_base_images_from_a_mirror_without_anonymous_data_limits():
     assert "ARG BASE_REGISTRY=public.ecr.aws/docker/library" in dockerfile
 
 
-# Validates: SEL-809
-def test_the_health_check_waits_longer_than_the_server_takes_to_follow_main():
-    """The server follows :main on a cycle of about 15 minutes, and then starts.
+def test_the_release_does_not_poll_production():
+    """image.yml signs and moves :main; it does not watch production.
 
-    On 2026-11-30 the release finished at 00:21:50 and production's new process
-    started at 00:36:37; the health job stopped polling at 00:36:53 and opened
-    a deploy-failure issue for a healthy release (#31, and #29 before it). The
-    window covers two follow cycles plus a cold start; the job outlasts it.
+    The server follows :main on its own timer, so a job polling the public
+    /health from GitHub raced that timer and opened deploy-failure issues for
+    healthy releases (#29, #31). A session checks a deploy through the
+    server's own sign-in instead (CLAUDE.md, Production).
     """
-    import re
-
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github/workflows/image.yml").read_text())
-    health = workflow["jobs"]["health"]
-    wait = next(s for s in health["steps"] if s.get("name", "").startswith("Wait for production"))["run"]
-    window = int(re.search(r"deadline=\$\(\( \$\(date \+%s\) \+ (\d+) \)\)", wait).group(1))
-    assert window >= 30 * 60, f"a {window} s window misses a release the server follows after ~15 minutes"
-    assert health["timeout-minutes"] * 60 >= window + 10 * 60, "the job must outlast its own window"
-    assert f"after {window // 60} minutes" in wait
+    text = (ROOT / ".github/workflows/image.yml").read_text()
+    workflow = yaml.safe_load(text)
+    assert set(workflow["jobs"]) == {"release"}
+    assert "api.selkoapp.com" not in text
+    assert "issues: write" not in text
+
+
+SLOW_JOBS = ("backend", "frontend-unit", "frontend-build", "image")
+SKIP_TESTED = "needs.tested.outputs.tested != 'true'"
+
+
+def _expr(value: str) -> str:
+    return value.strip().removeprefix("${{").removesuffix("}}").strip()
+
+
+# Validates: SEL-810
+def test_every_slow_job_skips_a_tree_that_already_passed():
+    """A description edit, a re-run or an up-to-date merge tests nothing new."""
+    jobs = _ci()["jobs"]
+    for name in SLOW_JOBS:
+        assert "tested" in jobs[name]["needs"], name
+        assert SKIP_TESTED in jobs[name]["if"], name
+
+
+# Validates: SEL-810
+def test_a_push_to_main_still_builds_and_pushes_the_image_when_its_tree_was_tested():
+    """The image released from main carries main's commit, so the PR's build is not it.
+
+    Skipping the image job on a tested tree would push no :<sha>, and
+    image.yml would release nothing for a change to what the image is
+    built from.
+    """
+    image = _ci()["jobs"]["image"]
+    publish = _expr(image["env"]["PUBLISH"])
+    assert f"{SKIP_TESTED} || ({publish})" in image["if"]
+
+
+# Validates: SEL-810
+def test_the_tested_tree_is_the_tree_the_slow_jobs_check_out():
+    """The proof is per tree, so `tested` must check out exactly what the slow jobs test."""
+    jobs = _ci()["jobs"]
+
+    def checkout(job):
+        return next(s for s in jobs[job]["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+
+    for name in SLOW_JOBS:
+        assert checkout("tested") == checkout(name), name
+    run = "\n".join(s.get("run", "") for s in jobs["tested"]["steps"])
+    assert 'script/ci-tested-tree "$EVENT_NAME"' in run
+    assert jobs["tested"]["permissions"]["actions"] == "read"
+
+
+# Validates: SEL-810
+def test_the_gate_records_the_tree_it_passed():
+    """Only a green gate uploads ci-passed-<tree>, the proof the next run looks for."""
+    gate = _ci()["jobs"]["gate"]
+    assert "tested" in gate["needs"]
+    check = next(s for s in gate["steps"] if s.get("name") == "Every job passed")["run"]
+    assert ".tested.result == \"success\"" in check
+    upload = next(s for s in gate["steps"] if s.get("uses", "").startswith("actions/upload-artifact@"))
+    assert upload["with"]["name"] == "ci-passed-${{ needs.tested.outputs.tree }}"
+
+
+def test_only_pull_request_runs_cancel_superseded_runs():
+    """A new push to a PR supersedes its checks; main and scheduled runs always finish."""
+    concurrency = _ci()["concurrency"]
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    assert "github.head_ref" in concurrency["group"]
+
+
+# Validates: SEL-810
+def test_the_tested_tree_decision_holds_its_cases():
+    """script/ci-tested-tree self-test: schedule and dispatch always run, a proof skips."""
+    result = subprocess.run(
+        [str(ROOT / "script" / "ci-tested-tree"), "self-test"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    process = "\n".join(s.get("run", "") for s in _ci()["jobs"]["process"]["steps"])
+    assert "script/ci-tested-tree self-test" in process
