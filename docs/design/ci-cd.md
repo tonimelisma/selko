@@ -48,7 +48,7 @@ release
     the server follows :main within minutes and accepts only signed digests
         |
 health
-    poll https://api.selkoapp.com/health for up to 15 minutes until it answers
+    poll https://api.selkoapp.com/health for up to 30 minutes until it answers
     with this commit, then run scripts/check-production-health.sh
     on failure: open an issue labelled deploy-failure
 ```

@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: the release health job waits 30 minutes
+
+- The server follows `:main` about 15 minutes after a release, so the 15-minute window opened
+  deploy-failure issues for healthy releases (#29, #31). The job now polls for 30 minutes
+
 ### Change: fewer modules at startup
 
 - msal, requests, icalendar and dateutil load on first use. The app and the ingestion runtime
