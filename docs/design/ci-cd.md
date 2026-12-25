@@ -87,7 +87,8 @@ entries; `docs/deploy-log/` is history.
 
 The image carries no deployment settings: the server's env file provides them at runtime,
 including the Key Vault settings (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `SELKO_KEYVAULT_URL`,
-`SELKO_KEYVAULT_HOSTS_URL`, `SELKO_KEYVAULT_AUTH=gce`). One owner per fact: the values live in
+`SELKO_KEYVAULT_HOSTS_URL`, `SELKO_KEYVAULT_AUTH`, and with `certificate`
+`AZURE_CLIENT_CERTIFICATE_PATH`). One owner per fact: the values live in
 the server repository, never in this one or in CI. `scripts/image-check.sh` proves both halves
 without contacting Azure (`--network none`, stand-in values): with only
 `SELKO_KEYVAULT_AUTH=gce` the image resolves no credential and no vault, and with the four

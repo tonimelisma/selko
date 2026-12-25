@@ -103,6 +103,10 @@ read stored content, what the public privacy policy says, and how API keys reach
   and the app's tenant and client from configuration, shall sign in with `AZURE_CLIENT_SECRET`
   (or `MELISMA_SECRETS_CLIENT_SECRET`) when one is set, and if the tenant or client is missing,
   or a key's vault has no URL, then it shall not fetch those keys. [verified]
+- **SEL-811** Where `SELKO_KEYVAULT_AUTH` is `certificate`, Selko shall authenticate to the vault
+  as the app `AZURE_TENANT_ID`/`AZURE_CLIENT_ID` with the key and certificate in the file
+  `AZURE_CLIENT_CERTIFICATE_PATH` names, and if that file is missing or unusable, then it shall
+  fetch nothing. [verified]
 
 ## Process rules
 

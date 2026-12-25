@@ -24,7 +24,10 @@ The credential is picked by environment, explicitly:
 2. ``SELKO_KEYVAULT_AUTH=gce`` (production on a GCE VM): that app through
    workload identity federation, with a Google ID token from the GCE metadata
    server as the client assertion.
-3. Otherwise the Azure CLI's sign-in (``az login`` on a workstation). Without
+3. ``SELKO_KEYVAULT_AUTH=certificate`` (production on any other server): that
+   app with the private key and certificate in the PEM file
+   ``AZURE_CLIENT_CERTIFICATE_PATH`` names.
+4. Otherwise the Azure CLI's sign-in (``az login`` on a workstation). Without
    ``az`` on ``PATH`` (CI, the image check) nothing is fetched.
 
 ``SELKO_KEYVAULT_AUTH=off`` disables the fetch; the test suite sets it unless
@@ -113,7 +116,7 @@ def make_credential(getenv):
     client_secret = next((v for v in (getenv(n) for n in CLIENT_SECRET_NAMES) if v), None)
     tenant_id = (getenv("AZURE_TENANT_ID") or "").strip()
     client_id = (getenv("AZURE_CLIENT_ID") or "").strip()
-    if client_secret or auth == "gce":
+    if client_secret or auth in ("gce", "certificate"):
         if not (tenant_id and client_id):
             logger.warning("Key Vault: AZURE_TENANT_ID or AZURE_CLIENT_ID is not set; nothing fetched")
             return None, "unconfigured"
@@ -129,6 +132,19 @@ def make_credential(getenv):
         return ClientAssertionCredential(
             tenant_id=tenant_id, client_id=client_id, func=_gce_identity_token
         ), "gce"
+    if auth == "certificate":
+        from azure.identity import CertificateCredential
+
+        path = (getenv("AZURE_CLIENT_CERTIFICATE_PATH") or "").strip()
+        try:
+            return CertificateCredential(
+                tenant_id=tenant_id, client_id=client_id, certificate_path=path
+            ), "certificate"
+        except (OSError, ValueError) as exc:  # unset, missing, unreadable or no key and certificate
+            logger.warning(
+                "Key Vault: no usable AZURE_CLIENT_CERTIFICATE_PATH (%s); nothing fetched", type(exc).__name__
+            )
+            return None, "unconfigured"
     if auth:
         logger.warning("Key Vault: unknown SELKO_KEYVAULT_AUTH=%r; nothing fetched", auth)
         return None, "unknown"
