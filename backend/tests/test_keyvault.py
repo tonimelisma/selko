@@ -6,7 +6,12 @@ import threading
 
 import pytest
 from azure.core.exceptions import ClientAuthenticationError, HttpResponseError, ResourceNotFoundError
-from azure.identity import AzureCliCredential, ClientAssertionCredential, ClientSecretCredential
+from azure.identity import (
+    AzureCliCredential,
+    CertificateCredential,
+    ClientAssertionCredential,
+    ClientSecretCredential,
+)
 
 from selko import config as config_module
 from selko import keyvault
@@ -65,6 +70,30 @@ def vault(monkeypatch):
     credential = object()
     monkeypatch.setattr(keyvault, "make_credential", lambda getenv: (credential, "test"))
     return FakeSecretClient
+
+
+def _certificate_file(folder):
+    """A new key and its self-signed certificate, as one PEM file."""
+    from datetime import UTC, datetime, timedelta
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "test")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(1).not_valid_before(now - timedelta(hours=1)).not_valid_after(now + timedelta(hours=1))
+        .sign(key, hashes.SHA256())
+    )
+    path = folder / "app.pem"
+    path.write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        + certificate.public_bytes(serialization.Encoding.PEM)
+    )
+    return path
 
 
 class TestCredentialSelection:
@@ -130,6 +159,26 @@ class TestCredentialSelection:
         assert seen["url"] == keyvault.GCE_IDENTITY_URL
         assert "audience=api://AzureADTokenExchange" in seen["url"]
         assert seen["flavor"] == "Google"
+
+    # Validates: SEL-811
+    def test_a_certificate_signs_in_as_the_configured_app(self, tmp_path):
+        pem = _certificate_file(tmp_path)
+        env = {**APP, "SELKO_KEYVAULT_AUTH": "certificate", "AZURE_CLIENT_CERTIFICATE_PATH": str(pem)}
+        credential, label = keyvault.make_credential(env.get)
+        assert isinstance(credential, CertificateCredential)
+        assert label == "certificate"
+        assert credential._client_id == APP["AZURE_CLIENT_ID"]
+        assert credential._tenant_id == APP["AZURE_TENANT_ID"]
+
+    # Validates: SEL-811
+    def test_without_a_usable_certificate_nothing_is_fetched(self, tmp_path, caplog):
+        broken = tmp_path / "broken.pem"
+        broken.write_text("the-file's-text")
+        for path in (None, str(tmp_path / "missing.pem"), str(broken)):
+            env = {**APP, "SELKO_KEYVAULT_AUTH": "certificate", "AZURE_CLIENT_CERTIFICATE_PATH": path}
+            assert keyvault.make_credential(env.get) == (None, "unconfigured")
+        assert caplog.text.count("AZURE_CLIENT_CERTIFICATE_PATH") == 3
+        assert "the-file's-text" not in caplog.text
 
     def test_mac_uses_the_azure_cli_when_az_is_on_path(self, tmp_path):
         az = tmp_path / "az"

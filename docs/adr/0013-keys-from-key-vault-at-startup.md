@@ -37,13 +37,13 @@ A variable already set always wins. The credential comes from `AZURE_TENANT_ID`,
 `AZURE_CLIENT_SECRET` (the legacy cloud-session name `MELISMA_SECRETS_CLIENT_SECRET` is still
 accepted as the secret); `SELKO_KEYVAULT_URL` holds the LLM provider keys and
 `SELKO_KEYVAULT_HOSTS_URL` the OAuth clients; `SELKO_KEYVAULT_AUTH=gce` uses the server's workload
-identity and `SELKO_KEYVAULT_AUTH=off` disables the fetch (the test suite sets it unless `--run-llm`).
+identity, `certificate` the key and certificate in the file `AZURE_CLIENT_CERTIFICATE_PATH` names, and `SELKO_KEYVAULT_AUTH=off` disables the fetch (the test suite sets it unless `--run-llm`).
 `SELKO_JWT_SECRET` and the non-secret settings stay in the process environment.
 
 ## Consequences
 
 Production's env file on the server sets the vault URLs, the Entra app and
-`SELKO_KEYVAULT_AUTH=gce`; the image carries none of them (`scripts/image-check.sh` asserts it).
+`SELKO_KEYVAULT_AUTH`; the image carries none of them (`scripts/image-check.sh` asserts it).
 Specific vault names, tenants and app registrations live in the maintainer's secrets and server
 repositories, not here.
 

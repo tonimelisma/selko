@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Add: the vault sign-in can use a certificate
+
+- `SELKO_KEYVAULT_AUTH=certificate` signs in as the configured Entra app with the PEM file
+  `AZURE_CLIENT_CERTIFICATE_PATH` names, for a server outside Google Cloud (SEL-811)
+
 ### Change: no release job watches production; CI tests each tree once
 
 - The release's `health` job is gone: it polled production's public `/health` from GitHub and
