@@ -2,7 +2,7 @@
 	import LogoMark from '#lib/components/LogoMark.svelte';
 
 	const contactEmail = 'toni.melisma@gmail.com';
-	const lastUpdated = 'November 25, 2026';
+	const lastUpdated = 'December 25, 2026';
 </script>
 
 <svelte:head>
@@ -101,7 +101,7 @@
 			<p class="mt-3">We share data only with the service providers that run Selko for us:</p>
 			<ul class="mt-3 list-disc space-y-2 pl-6">
 				<li>
-					<strong>Google Cloud:</strong> hosting for Selko's server, where the database and files
+					<strong>OVHcloud:</strong> hosting for Selko's server, where the database and files
 					are stored.
 				</li>
 				<li>
