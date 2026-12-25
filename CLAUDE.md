@@ -214,11 +214,11 @@ LLM provider keys and the Google and Microsoft OAuth clients come from Azure Key
 `backend/selko/keyvault.py` at startup ([ADR 0013](docs/adr/0013-keys-from-key-vault-at-startup.md)):
 `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (the legacy cloud-session name
 `MELISMA_SECRETS_CLIENT_SECRET` is still accepted as the secret), `SELKO_KEYVAULT_URL` (LLM provider
-keys), `SELKO_KEYVAULT_HOSTS_URL` (OAuth clients), `SELKO_KEYVAULT_AUTH=off|gce|certificate`
+keys), `SELKO_KEYVAULT_HOSTS_URL` (OAuth clients), `SELKO_KEYVAULT_AUTH=off|certificate`
 (`certificate` reads the PEM file `AZURE_CLIENT_CERTIFICATE_PATH`). A variable already
 set always wins; a key that cannot be read is absent, so what needs it fails rather than passes.
 Production's env file on the server sets all of them but the client secret (with
-`SELKO_KEYVAULT_AUTH=gce` or `certificate`); the image carries none, which the image check asserts. The specific
+`SELKO_KEYVAULT_AUTH=certificate`); the image carries none, which the image check asserts. The specific
 vaults, tenant and app registrations live in the maintainer's secrets and server repositories; values are never handled
 here. A key set by hand in a cloud environment goes in `SELKO_ANTHROPIC_API_KEY`, because Claude
 Code removes `ANTHROPIC_API_KEY` from the shells it starts.

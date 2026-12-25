@@ -96,9 +96,6 @@ read stored content, what the public privacy policy says, and how API keys reach
   never a value.
   unverified: no test captures the key fetch's log output; checked by reading
   `backend/selko/keyvault.py`.
-- **SEL-751** Where `SELKO_KEYVAULT_AUTH` is `gce`, Selko shall authenticate to the vault as
-  the app `AZURE_TENANT_ID`/`AZURE_CLIENT_ID` with the host's workload identity (a GCE metadata ID
-  token as the client assertion). [verified]
 - **SEL-752** Selko shall read the vaults' URLs (`SELKO_KEYVAULT_URL`, `SELKO_KEYVAULT_HOSTS_URL`)
   and the app's tenant and client from configuration, shall sign in with `AZURE_CLIENT_SECRET`
   (or `MELISMA_SECRETS_CLIENT_SECRET`) when one is set, and if the tenant or client is missing,

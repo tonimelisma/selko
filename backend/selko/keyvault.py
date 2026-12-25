@@ -21,13 +21,9 @@ The credential is picked by environment, explicitly:
 1. ``AZURE_CLIENT_SECRET`` set (cloud sessions; the older name
    ``MELISMA_SECRETS_CLIENT_SECRET`` is accepted too): a client-secret
    credential for that app.
-2. ``SELKO_KEYVAULT_AUTH=gce`` (production on a GCE VM): that app through
-   workload identity federation, with a Google ID token from the GCE metadata
-   server as the client assertion.
-3. ``SELKO_KEYVAULT_AUTH=certificate`` (production on any other server): that
-   app with the private key and certificate in the PEM file
-   ``AZURE_CLIENT_CERTIFICATE_PATH`` names.
-4. Otherwise the Azure CLI's sign-in (``az login`` on a workstation). Without
+2. ``SELKO_KEYVAULT_AUTH=certificate`` (production): that app with the private
+   key and certificate in the PEM file ``AZURE_CLIENT_CERTIFICATE_PATH`` names.
+3. Otherwise the Azure CLI's sign-in (``az login`` on a workstation). Without
    ``az`` on ``PATH`` (CI, the image check) nothing is fetched.
 
 ``SELKO_KEYVAULT_AUTH=off`` disables the fetch; the test suite sets it unless
@@ -41,7 +37,6 @@ from __future__ import annotations
 import logging
 import shutil
 import threading
-import urllib.request
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 
@@ -49,11 +44,6 @@ logger = logging.getLogger(__name__)
 # The SDK logs every request and response header at INFO; keep its warnings.
 if logging.getLogger("azure").level == logging.NOTSET:
     logging.getLogger("azure").setLevel(logging.WARNING)
-
-GCE_IDENTITY_URL = (
-    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/"
-    "default/identity?audience=api://AzureADTokenExchange&format=full"
-)
 
 #: Scope -> the setting that names its vault's URL.
 DEV_VAULT = "dev"  # the LLM provider keys
@@ -102,12 +92,6 @@ def missing_names(values: Mapping[str, str]) -> list[str]:
     ]
 
 
-def _gce_identity_token() -> str:
-    request = urllib.request.Request(GCE_IDENTITY_URL, headers={"Metadata-Flavor": "Google"})
-    with urllib.request.urlopen(request, timeout=5) as response:
-        return response.read().decode()
-
-
 def make_credential(getenv):
     """The credential this environment uses, or None (with its label)."""
     auth = (getenv("SELKO_KEYVAULT_AUTH") or "").strip().lower()
@@ -116,7 +100,7 @@ def make_credential(getenv):
     client_secret = next((v for v in (getenv(n) for n in CLIENT_SECRET_NAMES) if v), None)
     tenant_id = (getenv("AZURE_TENANT_ID") or "").strip()
     client_id = (getenv("AZURE_CLIENT_ID") or "").strip()
-    if client_secret or auth in ("gce", "certificate"):
+    if client_secret or auth == "certificate":
         if not (tenant_id and client_id):
             logger.warning("Key Vault: AZURE_TENANT_ID or AZURE_CLIENT_ID is not set; nothing fetched")
             return None, "unconfigured"
@@ -126,12 +110,6 @@ def make_credential(getenv):
         return ClientSecretCredential(
             tenant_id=tenant_id, client_id=client_id, client_secret=client_secret
         ), "client-secret"
-    if auth == "gce":
-        from azure.identity import ClientAssertionCredential
-
-        return ClientAssertionCredential(
-            tenant_id=tenant_id, client_id=client_id, func=_gce_identity_token
-        ), "gce"
     if auth == "certificate":
         from azure.identity import CertificateCredential
 

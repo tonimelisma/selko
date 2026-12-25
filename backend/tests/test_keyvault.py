@@ -9,7 +9,6 @@ from azure.core.exceptions import ClientAuthenticationError, HttpResponseError, 
 from azure.identity import (
     AzureCliCredential,
     CertificateCredential,
-    ClientAssertionCredential,
     ClientSecretCredential,
 )
 
@@ -115,7 +114,7 @@ class TestCredentialSelection:
     @pytest.mark.parametrize("env", [
         {"AZURE_CLIENT_SECRET": "s"},
         {"AZURE_CLIENT_SECRET": "s", "AZURE_TENANT_ID": "t"},
-        {"SELKO_KEYVAULT_AUTH": "gce", "AZURE_CLIENT_ID": "c"},
+        {"SELKO_KEYVAULT_AUTH": "certificate", "AZURE_CLIENT_ID": "c"},
     ])
     def test_without_tenant_and_client_nothing_is_fetched(self, env):
         assert keyvault.make_credential(env.get) == (None, "unconfigured")
@@ -128,37 +127,6 @@ class TestCredentialSelection:
         source = Path(keyvault.__file__).read_text()
         assert not re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", source)
         assert ".vault.azure.net" not in source
-
-    # Validates: SEL-751
-    def test_gce_uses_workload_identity_with_the_metadata_token(self, monkeypatch):
-        credential, label = keyvault.make_credential({**APP, "SELKO_KEYVAULT_AUTH": "gce"}.get)
-        assert isinstance(credential, ClientAssertionCredential)
-        assert label == "gce"
-        assert credential._client._client_id == APP["AZURE_CLIENT_ID"]
-        assert credential._client._tenant_id == APP["AZURE_TENANT_ID"]
-
-        seen = {}
-
-        class Response:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def read(self):
-                return b"google-id-token"
-
-        def urlopen(request, timeout):
-            seen["url"] = request.full_url
-            seen["flavor"] = request.get_header("Metadata-flavor")
-            return Response()
-
-        monkeypatch.setattr(keyvault.urllib.request, "urlopen", urlopen)
-        assert keyvault._gce_identity_token() == "google-id-token"
-        assert seen["url"] == keyvault.GCE_IDENTITY_URL
-        assert "audience=api://AzureADTokenExchange" in seen["url"]
-        assert seen["flavor"] == "Google"
 
     # Validates: SEL-811
     def test_a_certificate_signs_in_as_the_configured_app(self, tmp_path):
@@ -193,7 +161,7 @@ class TestCredentialSelection:
 
     # Validates: SEL-749
     def test_unknown_auth_value_fetches_nothing(self):
-        assert keyvault.make_credential({"SELKO_KEYVAULT_AUTH": "gcp"}.get) == (None, "unknown")
+        assert keyvault.make_credential({**APP, "SELKO_KEYVAULT_AUTH": "gce"}.get) == (None, "unknown")
 
 
 class TestFetch:
