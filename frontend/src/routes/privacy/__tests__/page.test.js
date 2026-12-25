@@ -27,7 +27,7 @@ describe('Privacy Policy Page', () => {
 	it('names every service provider that handles user data', () => {
 		render(PrivacyPage);
 
-		for (const provider of ['Google Cloud:', 'Anthropic:', 'Google:', 'Microsoft:']) {
+		for (const provider of ['OVHcloud:', 'Anthropic:', 'Google:', 'Microsoft:']) {
 			expect(screen.getByText(provider)).toBeInTheDocument();
 		}
 	});
@@ -37,7 +37,7 @@ describe('Privacy Policy Page', () => {
 		const { container } = render(PrivacyPage);
 
 		// Selko runs on its own server with its own database and sign-in.
-		for (const gone of ['Supabase', 'Render']) {
+		for (const gone of ['Supabase', 'Render', 'Google Cloud']) {
 			expect(container.textContent).not.toContain(gone);
 		}
 	});

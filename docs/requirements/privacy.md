@@ -63,7 +63,7 @@ read stored content, what the public privacy policy says, and how API keys reach
 
 - **SEL-735** Selko shall serve a privacy policy at `/privacy` that renders without a signed-in
   user. [verified]
-- **SEL-736** Selko's privacy policy shall name Google Cloud, Anthropic, Google and Microsoft as
+- **SEL-736** Selko's privacy policy shall name OVHcloud, Anthropic, Google and Microsoft as
   the service providers that handle user data, and name no provider Selko no longer uses
   (Supabase, Render). [verified]
 - **SEL-737** Selko's privacy policy shall name no AI provider other than Anthropic. [verified]

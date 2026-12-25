@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Change: the privacy policy names OVHcloud as the host
+
+- Selko's server moves from Google Cloud to OVHcloud (SEL-736)
+
 ### Add: the vault sign-in can use a certificate
 
 - `SELKO_KEYVAULT_AUTH=certificate` signs in as the configured Entra app with the PEM file
