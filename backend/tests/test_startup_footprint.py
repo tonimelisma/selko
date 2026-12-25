@@ -52,7 +52,7 @@ def test_starting_the_app_loads_none_of_the_heavy_clients(modules):
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, check=True,
         # Key Vault off, as for the whole suite: with a credential (the
-        # Azure CLI on PATH, as on CI's runners; gce in production) the
+        # Azure CLI on PATH, as on CI's runners; a certificate in production) the
         # Azure SDK loads at startup by design, msal and requests with it.
         # This guard measures what Selko's own modules import.
         env={"SELKO_JWT_SECRET": "k" * 64, "LLM_FALLBACK_PROVIDER": "none",

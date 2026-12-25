@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Remove: the vault sign-in with a Google VM's identity
+
+- `SELKO_KEYVAULT_AUTH=gce` is gone and counts as an unknown value: nothing is fetched (SEL-751
+  retired). Production signs in with `certificate`
+
 ### Change: the privacy policy names OVHcloud as the host
 
 - Selko's server moves from Google Cloud to OVHcloud (SEL-736)
@@ -11,7 +16,7 @@ All notable changes to this project are documented in this file.
 ### Add: the vault sign-in can use a certificate
 
 - `SELKO_KEYVAULT_AUTH=certificate` signs in as the configured Entra app with the PEM file
-  `AZURE_CLIENT_CERTIFICATE_PATH` names, for a server outside Google Cloud (SEL-811)
+  `AZURE_CLIENT_CERTIFICATE_PATH` names (SEL-811)
 
 ### Change: no release job watches production; CI tests each tree once
 
